@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตารางงานสั่งเสียง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+  /* Layout: แผงสั่งงานด้วยเสียงทางซ้าย, สัปดาห์ + รายการของวันทางขวา; จอแคบซ้อนเป็นคอลัมน์เดียว */
+  :root {
+    --bg: #eef2f0; --surface: #ffffff; --ink: #17211e; --muted: #5b6a65; --line: #d7dfdb;
+    --accent: #0d7a63; --accent-soft: #dcefe9; --accent-ink: #ffffff;
+    --rec: #d23b3b; --rec-soft: #fbe3e3;
+    --hl-date: #dbe9fb; --hl-date-ink: #1d4f8f;
+    --hl-time: #fbefd4; --hl-time-ink: #7a4d00;
+    --hl-cmd: #f6dfe8; --hl-cmd-ink: #8a2550;
+    --hl-flag: #fde2d6; --hl-flag-ink: #9a3412;
+    --font-display: "Bai Jamjuree", "IBM Plex Sans Thai", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans Thai", "Sarabun", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1513; --surface: #171f1c; --ink: #e5ece9; --muted: #93a39d; --line: #2a3632;
+      --accent: #3cc7a4; --accent-soft: #163a31; --accent-ink: #06231b;
+      --rec: #f06a6a; --rec-soft: #3d1d1d;
+      --hl-date: #1b3352; --hl-date-ink: #a9cdf7;
+      --hl-time: #3b2f14; --hl-time-ink: #f3cf85;
+      --hl-cmd: #3d1e2c; --hl-cmd-ink: #f3abc9;
+      --hl-flag: #40231a; --hl-flag-ink: #fdba9a;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font-body);
+    padding-block: 24px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .shell { max-width: 1120px; margin: 0 auto; display: grid; gap: 20px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  h1 { font: 700 26px/1.2 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+  .today { color: var(--muted); }
+  .grid { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: grid; gap: 16px; min-width: 0; }
+  .label { font: 600 12px/1 var(--font-body); letter-spacing: 0.06em; color: var(--muted); }
+
+  /* แผงเสียง */
+  .mic-row { display: flex; align-items: center; gap: 16px; }
+  .mic {
+    flex: none; width: 76px; height: 76px; border-radius: 50%; border: 0;
+    background: var(--accent); color: var(--accent-ink); display: grid; place-items: center;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .mic:hover { transform: scale(1.04); }
+  .mic svg { width: 32px; height: 32px; }
+  .mic.listening { background: var(--rec); color: #fff; animation: pulse 1.4s ease-out infinite; }
+  .mic:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--rec) 45%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }
+  .mic-status { display: grid; gap: 2px; min-width: 0; }
+  .mic-status strong { font: 600 17px/1.3 var(--font-display); }
+  .mic-status span { color: var(--muted); font-size: 13px; }
+
+  .transcript {
+    min-height: 58px; padding: 12px 14px; border-radius: 10px; background: var(--bg);
+    font-size: 17px; line-height: 1.9; word-break: break-word;
+  }
+  .transcript.empty { color: var(--muted); font-size: 14px; }
+  .transcript .interim { color: var(--muted); }
+  mark { border-radius: 5px; padding: 1px 4px; }
+  mark.date { background: var(--hl-date); color: var(--hl-date-ink); }
+  mark.time { background: var(--hl-time); color: var(--hl-time-ink); }
+  mark.cmd  { background: var(--hl-cmd);  color: var(--hl-cmd-ink); }
+  mark.flag { background: var(--hl-flag); color: var(--hl-flag-ink); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+
+  .result { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; border: 1px dashed var(--line); }
+  .result[data-tone="ok"] { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+  .result[data-tone="err"] { border-style: solid; border-color: var(--rec); background: var(--rec-soft); }
+  .result-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+  .result b { font-weight: 600; }
+  .linkbtn { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 2px 0; text-decoration: underline; text-underline-offset: 3px; }
+
+  form.type { display: flex; gap: 8px; }
+  form.type input {
+    flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+  }
+  form.type button { padding: 10px 16px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; }
+  .examples button {
+    border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 12px; font-size: 13px; text-align: left;
+  }
+  .examples button:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* สัปดาห์ */
+  .week-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .week-head h2 { font: 600 18px/1.3 var(--font-display); margin: 0; }
+  .nav { display: flex; gap: 6px; }
+  .nav button { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 4px 10px; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .day {
+    border: 1px solid var(--line); background: transparent; border-radius: 10px; padding: 8px 4px 10px;
+    display: grid; justify-items: center; gap: 2px;
+  }
+  .day .dow { font-size: 12px; color: var(--muted); }
+  .day .num { font: 600 20px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+  .day .dots { display: flex; gap: 3px; height: 6px; }
+  .day .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .day .dots i.hot { background: var(--rec); }
+  .day.is-today .num { color: var(--accent); }
+  .day.selected { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .day.selected .dow, .day.selected .num { color: var(--bg); }
+
+  .agenda { display: grid; gap: 0; }
+  .agenda-title { font: 600 16px/1.3 var(--font-display); margin: 0; }
+  .row {
+    display: grid; grid-template-columns: 26px 96px minmax(0, 1fr) auto; gap: 10px; align-items: start;
+    padding: 12px 0; border-top: 1px solid var(--line);
+  }
+  .row:first-child { border-top: 0; }
+  .row.flash { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+  .row input[type="checkbox"] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent); }
+  .row .when { font: 500 13px/1.6 var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+  .row .what { min-width: 0; word-break: break-word; }
+  .row.done .what { text-decoration: line-through; color: var(--muted); }
+  .chip { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .03em; border-radius: 999px; padding: 0 8px; margin-left: 6px; vertical-align: 2px; }
+  .chip.hot { background: var(--hl-flag); color: var(--hl-flag-ink); }
+  .chip.sample { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  .row .del { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+  .row .del:hover { color: var(--rec); background: var(--rec-soft); }
+  .empty-day { color: var(--muted); padding: 12px 0; }
+  @media (max-width: 480px) {
+    .row { grid-template-columns: 24px minmax(0, 1fr) auto; }
+    .row .when { grid-column: 2; grid-row: 1; }
+    .row .what { grid-column: 2; grid-row: 2; }
+    .row .del { grid-column: 3; grid-row: 1 / span 2; }
+    .day .num { font-size: 17px; }
+  }
+  .foot { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <h1>ตารางงานสั่งเสียง</h1>
+    <span class="today" id="todayLabel"></span>
+  </header>
+
+  <div class="grid">
+    <section class="panel" aria-label="สั่งงานด้วยเสียง">
+      <div class="mic-row">
+        <button class="mic" id="micBtn" type="button" aria-label="เริ่มฟังคำสั่ง">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
+        </button>
+        <div class="mic-status">
+          <strong id="micTitle">แตะไมค์แล้วพูดได้เลย</strong>
+          <span id="micHint">เช่น “พรุ่งนี้บ่ายสามโมงประชุมทีม”</span>
+        </div>
+      </div>
+
+      <div class="transcript empty" id="transcript" aria-live="polite">ข้อความที่ได้ยินจะแสดงตรงนี้ พร้อมไฮไลต์ส่วนที่แอพเข้าใจ</div>
+      <div class="legend" aria-hidden="true">
+        <mark class="cmd">คำสั่ง</mark><mark class="date">วันที่</mark><mark class="time">เวลา</mark><mark class="flag">ด่วน</mark>
+      </div>
+
+      <div class="result" id="result" hidden></div>
+
+      <form class="type" id="typeForm">
+        <label class="label" for="typeInput" hidden>พิมพ์คำสั่ง</label>
+        <input id="typeInput" placeholder="หรือพิมพ์คำสั่งแทนการพูด" autocomplete="off">
+        <button type="submit">ส่ง</button>
+      </form>
+
+      <div class="label">ลองคำสั่งตัวอย่าง</div>
+      <div class="examples" id="examples"></div>
+    </section>
+
+    <section class="panel" aria-label="ตารางงาน">
+      <div class="week-head">
+        <h2 id="weekLabel"></h2>
+        <div class="nav">
+          <button type="button" id="prevWeek" aria-label="สัปดาห์ก่อน">‹</button>
+          <button type="button" id="thisWeek">วันนี้</button>
+          <button type="button" id="nextWeek" aria-label="สัปดาห์ถัดไป">›</button>
+        </div>
+      </div>
+      <div class="week" id="week"></div>
+      <h3 class="agenda-title" id="agendaTitle"></h3>
+      <div class="agenda" id="agenda"></div>
+    </section>
+  </div>
+  <p class="foot">ข้อมูลเก็บไว้ในเบราว์เซอร์เครื่องนี้ การรับเสียงใช้ระบบรู้จำเสียงของเบราว์เซอร์ (แนะนำ Chrome หรือ Edge)</p>
+</div>
+
+<script src="parser.js"></script>
+<script>
+(() => {
+  const { parse, fmtTime, ymd, addDays } = window.ThaiCommand;
+  const $ = (id) => document.getElementById(id);
+  const STORE = 'voice-planner.tasks.v1';
+  const DOW = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+  const fromYmd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const thaiDate = (d, opts) => d.toLocaleDateString('th-TH', opts);
+  const todayYmd = () => ymd(new Date());
+
+  // ---------- ข้อมูล ----------
+  let tasks = load();
+  let selected = todayYmd();
+  let lastUndo = null;
+  let flashId = null;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return seed();
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(tasks)); } catch (e) {} }
+  function seed() {
+    const t = new Date();
+    const mk = (offset, title, start, end, priority = false) =>
+      ({ id: uid(), title, date: ymd(addDays(t, offset)), start, end, priority, done: false, sample: true });
+    return [
+      mk(0, 'ส่งอีเมลสรุปงานให้หัวหน้า', 16 * 60, null),
+      mk(1, 'ประชุมวางแผนงานประจำสัปดาห์', 9 * 60 + 30, 10 * 60 + 30, true),
+      mk(2, 'ไปรษณีย์ส่งพัสดุ', null, null),
+    ];
+  }
+  function uid() { return Math.random().toString(36).slice(2, 10); }
+  const snapshot = () => JSON.parse(JSON.stringify(tasks));
+
+  // ---------- ค้นหางานจากชื่อที่พูด ----------
+  function bigrams(s) { const out = new Set(); s = s.replace(/\s+/g, ''); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); return out; }
+  function findTask(query, date) {
+    const q = query.replace(/\s+/g, '');
+    if (!q) return null;
+    const qb = bigrams(q);
+    let best = null;
+    for (const t of tasks) {
+      const name = t.title.replace(/\s+/g, '');
+      let score = name === q ? 3 : name.includes(q) || q.includes(name) ? 2 : 0;
+      if (!score) {
+        const tb = bigrams(name);
+        let hit = 0; qb.forEach((g) => tb.has(g) && hit++);
+        score = qb.size ? (hit / qb.size) * 1.5 : 0;
+        if (score < 0.75) continue;
+      }
+      if (date && t.date === date) score += 1;
+      if (!t.done) score += 0.3;
+      if (t.date >= todayYmd()) score += 0.2;
+      if (!best || score > best.score) best = { t, score };
+    }
+    return best && best.t;
+  }
+
+  // ---------- รันคำสั่ง ----------
+  function describe(t) {
+    const d = thaiDate(fromYmd(t.date), { weekday: 'short', day: 'numeric', month: 'short' });
+    const time = t.start != null ? ` เวลา ${fmtTime(t.start)}${t.end != null ? '–' + fmtTime(t.end) : ''} น.` : ' (ทั้งวัน)';
+    return `${d}${time}`;
+  }
+
+  function run(text) {
+    const cmd = parse(text);
+    renderTranscript(cmd);
+    if (!cmd.text) return;
+    const before = snapshot();
+
+    if (cmd.type === 'add') {
+      if (!cmd.title) return showResult('err', 'ไม่ได้ยินชื่องาน ลองพูดอีกครั้ง เช่น “พรุ่งนี้ 10 โมง ประชุมทีม”');
+      const t = { id: uid(), title: cmd.title, date: cmd.date || todayYmd(), start: cmd.start, end: cmd.end, priority: cmd.priority, done: false };
+      tasks.push(t);
+      commit(before, t, `เพิ่ม <b>${esc(t.title)}</b> ${describe(t)}`);
+      return;
+    }
+
+    const t = findTask(cmd.title, cmd.type === 'move' ? null : cmd.date);
+    if (!t) return showResult('err', `ไม่พบงานที่ชื่อคล้าย “${esc(cmd.title || '…')}” ลองพูดชื่องานให้ชัดขึ้น`);
+
+    if (cmd.type === 'delete') {
+      tasks = tasks.filter((x) => x !== t);
+      commit(before, null, `ลบ <b>${esc(t.title)}</b> แล้ว`, t.date);
+    } else if (cmd.type === 'done') {
+      t.done = true;
+      commit(before, t, `ทำเครื่องหมายเสร็จ: <b>${esc(t.title)}</b>`);
+    } else if (cmd.type === 'move') {
+      if (!cmd.date && cmd.start == null) return showResult('err', `จะเลื่อน “${esc(t.title)}” ไปเมื่อไหร่ ลองพูดวันหรือเวลาด้วย`);
+      const len = t.start != null && t.end != null ? t.end - t.start : null;
+      if (cmd.date) t.date = cmd.date;
+      if (cmd.start != null) { t.start = cmd.start; t.end = cmd.end ?? (len != null ? cmd.start + len : null); }
+      commit(before, t, `เลื่อน <b>${esc(t.title)}</b> ไป ${describe(t)}`);
+    }
+  }
+
+  function commit(before, task, message, date) {
+    lastUndo = before;
+    save();
+    selected = task ? task.date : date || selected;
+    flashId = task ? task.id : null;
+    render();
+    showResult('ok', message, true);
+  }
+
+  function showResult(tone, html, undo) {
+    const box = $('result');
+    box.hidden = false;
+    box.dataset.tone = tone;
+    box.innerHTML = `<div class="result-row"><span>${html}</span>${undo ? '<button class="linkbtn" type="button" id="undoBtn">ย้อนกลับ</button>' : ''}</div>`;
+    if (undo) $('undoBtn').onclick = () => {
+      if (!lastUndo) return;
+      tasks = lastUndo; lastUndo = null; save(); render();
+      showResult('', 'ย้อนกลับคำสั่งล่าสุดแล้ว');
+    };
+  }
+
+  // ---------- แสดงผล ----------
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function renderTranscript(cmd, interim = '') {
+    const box = $('transcript');
+    if (!cmd && !interim) return;
+    box.classList.remove('empty');
+    let html = '';
+    if (cmd) {
+      let i = 0;
+      for (const sp of cmd.spans) {
+        if (sp.start < i) continue;
+        html += esc(cmd.text.slice(i, sp.start));
+        const part = cmd.text.slice(sp.start, sp.end);
+        const lead = part.match(/^\s*/)[0], trail = part.match(/\s*$/)[0];
+        html += lead + `<mark class="${sp.kind}">${esc(part.trim())}</mark>` + trail;
+        i = sp.end;
+      }
+      html += esc(cmd.text.slice(i));
+    }
+    if (interim) html += `<span class="interim">${esc(interim)}</span>`;
+    box.innerHTML = html;
+  }
+
+  function render() {
+    const sel = fromYmd(selected);
+    const monday = addDays(sel, -((sel.getDay() + 6) % 7));
+    const sunday = addDays(monday, 6);
+    $('weekLabel').textContent = monday.getMonth() === sunday.getMonth()
+      ? `${monday.getDate()}–${thaiDate(sunday, { day: 'numeric', month: 'long', year: 'numeric' })}`
+      : `${thaiDate(monday, { day: 'numeric', month: 'short' })} – ${thaiDate(sunday, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+
+    const week = $('week');
+    week.innerHTML = '';
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i), key = ymd(d);
+      const dayTasks = tasks.filter((t) => t.date === key && !t.done);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'day' + (key === selected ? ' selected' : '') + (key === todayYmd() ? ' is-today' : '');
+      b.setAttribute('aria-label', `${thaiDate(d, { weekday: 'long', day: 'numeric', month: 'long' })} มี ${dayTasks.length} งาน`);
+      b.innerHTML = `<span class="dow">${DOW[d.getDay()]}</span><span class="num">${d.getDate()}</span><span class="dots">${
+        dayTasks.slice(0, 4).map((t) => `<i class="${t.priority ? 'hot' : ''}"></i>`).join('')}</span>`;
+      b.onclick = () => { selected = key; render(); };
+      week.appendChild(b);
+    }
+
+    $('agendaTitle').textContent = thaiDate(sel, { weekday: 'long', day: 'numeric', month: 'long' }) + (selected === todayYmd() ? ' · วันนี้' : '');
+    const list = tasks.filter((t) => t.date === selected)
+      .sort((a, b) => (a.start ?? -1) - (b.start ?? -1) || a.title.localeCompare(b.title, 'th'));
+    const agenda = $('agenda');
+    agenda.innerHTML = list.length ? '' : '<div class="empty-day">ยังไม่มีงานในวันนี้ — พูดว่า “เพิ่มงาน…” เพื่อลงตาราง</div>';
+    for (const t of list) {
+      const row = document.createElement('div');
+      row.className = 'row' + (t.done ? ' done' : '') + (t.id === flashId ? ' flash' : '');
+      row.innerHTML = `
+        <input type="checkbox" id="chk-${t.id}" ${t.done ? 'checked' : ''} aria-label="ทำเสร็จแล้ว">
+        <span class="when">${t.start != null ? fmtTime(t.start) + (t.end != null ? '–' + fmtTime(t.end) : '') : 'ทั้งวัน'}</span>
+        <label class="what" for="chk-${t.id}">${esc(t.title)}${t.priority ? '<span class="chip hot">ด่วน</span>' : ''}${t.sample ? '<span class="chip sample">ตัวอย่าง</span>' : ''}</label>
+        <button class="del" type="button" aria-label="ลบ ${esc(t.title)}">×</button>`;
+      row.querySelector('input').onchange = (e) => { lastUndo = snapshot(); t.done = e.target.checked; save(); render(); };
+      row.querySelector('.del').onclick = () => {
+        const before = snapshot();
+        tasks = tasks.filter((x) => x !== t);
+        commit(before, null, `ลบ <b>${esc(t.title)}</b> แล้ว`, t.date);
+      };
+      agenda.appendChild(row);
+    }
+    flashId = null;
+  }
+
+  // ---------- รับเสียง ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = $('micBtn');
+  let rec = null, listening = false;
+  function setMic(state, title, hint) {
+    listening = state === 'on';
+    micBtn.classList.toggle('listening', listening);
+    micBtn.setAttribute('aria-label', listening ? 'หยุดฟัง' : 'เริ่มฟังคำสั่ง');
+    $('micTitle').textContent = title;
+    if (hint !== undefined) $('micHint').textContent = hint;
+  }
+  if (!SR) {
+    micBtn.disabled = true;
+    setMic('off', 'เบราว์เซอร์นี้ไม่รองรับการรับเสียง', 'เปิดด้วย Chrome หรือ Edge หรือพิมพ์คำสั่งด้านล่างแทน');
+  } else {
+    rec = new SR();
+    rec.lang = 'th-TH';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onstart = () => setMic('on', 'กำลังฟัง…', 'พูดคำสั่งได้เลย หยุดพูดแล้วจะลงตารางให้อัตโนมัติ');
+    rec.onresult = (e) => {
+      let finalText = '', interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      if (finalText) run(finalText.trim());
+      else renderTranscript(null, interim);
+    };
+    rec.onerror = (e) => {
+      const msg = {
+        'not-allowed': 'เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ กดไอคอนกุญแจข้างแถบที่อยู่แล้วอนุญาตไมโครโฟน',
+        'service-not-allowed': 'เบราว์เซอร์ไม่อนุญาตให้ใช้ไมค์ กดไอคอนกุญแจข้างแถบที่อยู่แล้วอนุญาตไมโครโฟน',
+        'no-speech': 'ไม่ได้ยินเสียง ลองกดไมค์แล้วพูดอีกครั้ง',
+        'audio-capture': 'ไม่พบไมโครโฟนในเครื่อง',
+        'network': 'การรู้จำเสียงต้องใช้อินเทอร์เน็ต ตรวจสอบการเชื่อมต่อแล้วลองใหม่',
+      }[e.error];
+      if (msg) showResult('err', msg);
+    };
+    rec.onend = () => setMic('off', 'แตะไมค์แล้วพูดได้เลย', 'เช่น “พรุ่งนี้บ่ายสามโมงประชุมทีม”');
+    micBtn.onclick = () => {
+      if (listening) { rec.stop(); return; }
+      try { rec.start(); } catch (e) {}
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); micBtn.click(); }
+    });
+  }
+
+  // ---------- พิมพ์ / ตัวอย่าง ----------
+  $('typeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('typeInput').value.trim();
+    if (!v) return;
+    run(v);
+    $('typeInput').value = '';
+  });
+  const EXAMPLES = [
+    'พรุ่งนี้บ่ายสามโมงประชุมทีมการตลาด',
+    'นัดหมอฟันวันศุกร์ 10 โมงครึ่ง',
+    'วันที่ 15 ส่งรายงานประจำเดือน ด่วน',
+    'อีก 2 ชั่วโมงโทรหาแม่',
+    'ออกกำลังกาย หกโมงเย็นถึงหนึ่งทุ่ม',
+    'เลื่อนประชุมทีมการตลาดไปวันจันทร์ 9 โมง',
+    'ประชุมทีมการตลาดเสร็จแล้ว',
+    'ลบนัดหมอฟัน',
+  ];
+  for (const ex of EXAMPLES) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = ex;
+    b.onclick = () => run(ex);
+    $('examples').appendChild(b);
+  }
+
+  $('prevWeek').onclick = () => { selected = ymd(addDays(fromYmd(selected), -7)); render(); };
+  $('nextWeek').onclick = () => { selected = ymd(addDays(fromYmd(selected), 7)); render(); };
+  $('thisWeek').onclick = () => { selected = todayYmd(); render(); };
+  $('todayLabel').textContent = thaiDate(new Date(), { dateStyle: 'full' });
+  render();
+})();
+</script>
+</body>
+</html>

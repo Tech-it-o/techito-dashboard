@@ -1,0 +1,18 @@
+[project]
+name = "voice-planner-tts"
+version = "0.1.0"
+description = "Local Thai TTS server for voice-planner, using Wayu-Paxa-TTS-Edge"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+  "wayu-tts @ git+https://github.com/wayu-research/wayu-tts-inference",
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "anthropic>=1.0",    # AI assistant (assistant.py)
+  "pandas",            # needed by tltk (Thai G2P) but not declared by it
+]
+
+[tool.uv]
+package = false
+# tltk pins scikit-learn==1.2.2, which is compiled against numpy 1 and crashes with numpy 2
+# (required by the rest of the stack). Override it with a numpy-2-compatible release.
+override-dependencies = ["scikit-learn>=1.5"]
