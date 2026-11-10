@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { MUTE_KEY, playSfx } from '../lib/sounds';
+import { getClickEffect, type ClickEffect } from '../lib/preferences';
 
 interface Particle {
   x: number;
@@ -14,11 +15,30 @@ interface Particle {
   color: string;
 }
 
+/** ชิ้นส่วนของเอฟเฟกต์ตอนคลิก: เริ่มช้ากว่ากันได้ตาม delay */
+type FxKind = 'stamp' | 'ring' | 'star' | 'ray' | 'mini';
+interface Fx {
+  kind: FxKind;
+  x: number;
+  y: number;
+  age: number;
+  delay: number;
+  life: number;
+  color: string;
+  /** stamp: มุมเอียง, ray: ทิศของเส้นแสง */
+  angle: number;
+  /** ring: รัศมีสุดท้าย, star/mini: ขนาด, ray: ความยาว */
+  size: number;
+}
+
 const MAX_PARTICLES = 32;
 /** ระยะเมาส์ (px) ต่อการเกิดอุ้งเท้าหนึ่งรอย */
 const SPAWN_EVERY = 64;
 const GRAVITY = 55;
-const BURST_COUNT = 7;
+const MAX_FX = 48;
+const STAMP_SIZE = 22;
+const SPARKLE_RAYS = 8;
+const SPARKLE_MINIS = 4;
 
 const LIGHT = ['#8a4b9c', '#a877ba', '#cda6dc'];
 const DARK = ['#cda6dc', '#e3cfec', '#ffffff'];
@@ -35,11 +55,71 @@ function drawPaw(ctx: CanvasRenderingContext2D, r: number) {
   ctx.fill();
 }
 
+function drawStar(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(0, 0, r, 0);
+  ctx.quadraticCurveTo(0, 0, 0, r);
+  ctx.quadraticCurveTo(0, 0, -r, 0);
+  ctx.quadraticCurveTo(0, 0, 0, -r);
+  ctx.fill();
+}
+
+function drawFx(ctx: CanvasRenderingContext2D, f: Fx, t: number) {
+  const eased = 1 - (1 - t) ** 3;
+  ctx.save();
+  ctx.globalAlpha = (1 - t) ** 1.5;
+  ctx.fillStyle = f.color;
+  ctx.strokeStyle = f.color;
+  switch (f.kind) {
+    case 'stamp': {
+      // ปั๊มลงจากใหญ่ ยุบตัวนิดหนึ่ง แล้วค้างก่อนจาง
+      const s = t < 0.15 ? 1.5 - (t / 0.15) * 0.6 : t < 0.3 ? 0.9 + ((t - 0.15) / 0.15) * 0.1 : 1;
+      const squash = t < 0.3 ? 0.08 : 0;
+      ctx.globalAlpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+      ctx.scale(s * (1 + squash), s * (1 - squash));
+      drawPaw(ctx, STAMP_SIZE);
+      break;
+    }
+    case 'ring':
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 10 + eased * f.size, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    case 'star': {
+      const s = t < 0.3 ? (t / 0.3) * 1.15 : 1.15 - (t - 0.3) * 0.5;
+      ctx.translate(f.x, f.y);
+      ctx.rotate(t * 1.4);
+      drawStar(ctx, f.size * s);
+      break;
+    }
+    case 'ray': {
+      const r0 = 14 + eased * 22;
+      const r1 = r0 + f.size * (1 - t);
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(f.x + Math.cos(f.angle) * r0, f.y + Math.sin(f.angle) * r0);
+      ctx.lineTo(f.x + Math.cos(f.angle) * r1, f.y + Math.sin(f.angle) * r1);
+      ctx.stroke();
+      break;
+    }
+    case 'mini':
+      ctx.translate(f.x, f.y);
+      drawStar(ctx, f.size * Math.sin(t * Math.PI));
+      break;
+  }
+  ctx.restore();
+}
+
 const isMuted = () => {
   try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
 };
 
-/** รอยอุ้งเท้าตามเมาส์ รอยกระจายตอนคลิก และเสียงคลิก: ชั้น canvas ไม่รับการคลิก */
+/** รอยอุ้งเท้าตามเมาส์ เอฟเฟกต์ตอนคลิก (เลือกได้ในหน้าตั้งค่า) และเสียงคลิก: ชั้น canvas ไม่รับการคลิก */
 export function PointerEffects() {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -51,6 +131,7 @@ export function PointerEffects() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const dark = window.matchMedia('(prefers-color-scheme: dark)');
     const particles: Particle[] = [];
+    const effects: Fx[] = [];
     let raf = 0;
     let last = 0;
     let lastX: number | null = null;
@@ -89,8 +170,16 @@ export function PointerEffects() {
         drawPaw(ctx, p.size * pop);
         ctx.restore();
       }
-      // หยุด loop เมื่อไม่มี particle เหลือ จะได้ไม่กิน CPU ตอนเมาส์นิ่ง
-      raf = particles.length ? requestAnimationFrame(frame) : 0;
+
+      for (let i = effects.length - 1; i >= 0; i--) {
+        const f = effects[i];
+        f.age += dt;
+        if (f.age >= f.delay + f.life) { effects.splice(i, 1); continue; }
+        const t = (f.age - f.delay) / f.life;
+        if (t >= 0) drawFx(ctx, f, t);
+      }
+      // หยุด loop เมื่อไม่มีอะไรเหลือ จะได้ไม่กิน CPU ตอนเมาส์นิ่ง
+      raf = particles.length || effects.length ? requestAnimationFrame(frame) : 0;
     };
 
     const startLoop = () => {
@@ -99,18 +188,15 @@ export function PointerEffects() {
       raf = requestAnimationFrame(frame);
     };
 
-    const add = (p: Particle) => {
-      if (particles.length >= MAX_PARTICLES) particles.shift();
-      particles.push(p);
-    };
-
+    const palette = () => (dark.matches ? DARK : LIGHT);
     const pickColor = () => {
-      const colors = dark.matches ? DARK : LIGHT;
+      const colors = palette();
       return colors[Math.floor(Math.random() * colors.length)];
     };
 
     const spawn = (x: number, y: number) => {
-      add({
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push({
         x: x + rand(-6, 6),
         y: y + rand(-6, 6),
         vx: rand(-34, 34),
@@ -124,22 +210,24 @@ export function PointerEffects() {
       });
     };
 
-    const burst = (x: number, y: number) => {
-      for (let i = 0; i < BURST_COUNT; i++) {
-        const angle = (i / BURST_COUNT) * Math.PI * 2 + rand(-0.3, 0.3);
-        const speed = rand(90, 170);
-        add({
-          x,
-          y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          age: 0,
-          life: rand(0.45, 0.7),
-          size: rand(7, 12),
-          rot: rand(-0.5, 0.5),
-          spin: rand(-1.5, 1.5),
-          color: pickColor(),
-        });
+    const addFx = (f: Omit<Fx, 'age'>) => {
+      if (effects.length >= MAX_FX) effects.shift();
+      effects.push({ ...f, age: 0 });
+    };
+
+    const clickEffect = (kind: ClickEffect, x: number, y: number) => {
+      const [c0, c1, c2] = palette();
+      if (kind === 'stamp') {
+        addFx({ kind: 'stamp', x, y, delay: 0, life: 0.9, color: c0, angle: rand(-0.35, 0.35), size: STAMP_SIZE });
+        addFx({ kind: 'ring', x, y, delay: 0.08, life: 0.5, color: c1, angle: 0, size: 36 });
+      } else {
+        addFx({ kind: 'star', x, y, delay: 0, life: 0.6, color: c0, angle: 0, size: 22 });
+        for (let i = 0; i < SPARKLE_RAYS; i++) {
+          addFx({ kind: 'ray', x, y, delay: 0, life: 0.45, color: c1, angle: (i / SPARKLE_RAYS) * Math.PI * 2 + 0.2, size: i % 2 ? 16 : 26 });
+        }
+        for (let i = 0; i < SPARKLE_MINIS; i++) {
+          addFx({ kind: 'mini', x: x + rand(-40, 40), y: y + rand(-36, 30), delay: rand(0.05, 0.2), life: 0.5, color: [c0, c1, c2][i % 3], angle: 0, size: rand(5, 9) });
+        }
       }
       startLoop();
     };
@@ -149,7 +237,10 @@ export function PointerEffects() {
       if (e.detail === 0) return; // กดด้วยคีย์บอร์ด
       const onMic = (e.target as Element | null)?.closest?.('.mic');
       if (!onMic && !isMuted()) playSfx('click');
-      if (!reduced.matches) burst(e.clientX, e.clientY);
+      if (reduced.matches) return;
+      const { clientX: x, clientY: y } = e;
+      // รอให้ตัวเลือกในหน้าตั้งค่าบันทึกค่าก่อน (label จะติ๊ก radio หลัง click event นี้จบ) จะได้เห็นแบบที่เพิ่งเลือกทันที
+      window.setTimeout(() => clickEffect(getClickEffect(), x, y), 0);
     };
 
     const onMove = (e: PointerEvent) => {

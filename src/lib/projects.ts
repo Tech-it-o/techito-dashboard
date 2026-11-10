@@ -1,5 +1,5 @@
 import { fromYmd } from './parser';
-import { byTime, todayYmd, type Task } from './tasks';
+import { byTime, isOverdue, todayYmd, type Task } from './tasks';
 
 /** วิชาเรียน หรือ โปรเจกต์ที่กำลังทำ — งานแต่ละชิ้นผูกกับรายการเหล่านี้ผ่าน task.projectId */
 export type ProjectKind = 'subject' | 'project';
@@ -60,7 +60,7 @@ export function projectStats(p: Project, tasks: Task[]): ProjectStats {
     tasks: list,
     total: list.length,
     done: list.length - open.length,
-    overdue: open.filter((t) => t.date < today).length,
+    overdue: open.filter((t) => isOverdue(t, today)).length,
     next: open.find((t) => t.date >= today) ?? null,
   };
 }

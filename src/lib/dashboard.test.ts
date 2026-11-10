@@ -61,6 +61,18 @@ describe('collectAlerts', () => {
     );
     expect(alerts).toEqual([]);
   });
+  it('งานที่มีเดดไลน์เตือนตามเดดไลน์ ไม่ใช่วันที่ลงตาราง', () => {
+    const alerts = collectAlerts([
+      task('due-soon', -5, { due: day(2) }),
+      task('due-far', -5, { due: day(10) }),
+      task('due-late', 1, { due: day(-1) }),
+    ], []);
+    expect(alerts.map((a) => [a.id, a.kind])).toEqual([['due-late', 'overdue'], ['due-soon', 'deadline']]);
+    expect(alerts[1].label).toContain('เดดไลน์');
+  });
+  it('ไม่นับงานที่ยังไม่ถึงเดดไลน์ว่าค้าง แม้วันที่ลงตารางผ่านไปแล้ว', () => {
+    expect(todaySummary([task('a', -3, { due: day(2) }), task('b', -3)]).overdue).toBe(1);
+  });
   it('ไม่เตือนโปรเจกต์ที่เลยกำหนดแล้วแต่ไม่มีงานค้าง', () => {
     expect(collectAlerts([], [project('old', -3)])).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import { byTime, todayYmd, type Task } from './tasks';
+import { byTime, isOverdue, todayYmd, type Task } from './tasks';
 import { daysUntil, dueLabel, projectStats, type Project } from './projects';
 
 /** ค่าที่แสดงบนแดชบอร์ด คำนวณจาก task และ project เดิมเท่านั้น ไม่มีการแก้ข้อมูล */
@@ -23,7 +23,7 @@ export function todaySummary(tasks: Task[]): TodaySummary {
     done,
     open: list.length - done,
     pct: list.length ? Math.round((done / list.length) * 100) : 0,
-    overdue: tasks.filter((t) => !t.done && t.date < today).length,
+    overdue: tasks.filter((t) => isOverdue(t, today)).length,
   };
 }
 
@@ -50,15 +50,17 @@ export function msToNextMinute(d: Date) {
 
 export interface Alert {
   id: string;
-  kind: 'overdue' | 'soon' | 'project';
+  kind: 'overdue' | 'deadline' | 'soon' | 'project';
   title: string;
   label: string;
   date: string;
 }
 
-const KIND_ORDER: Record<Alert['kind'], number> = { overdue: 0, soon: 1, project: 2 };
+const KIND_ORDER: Record<Alert['kind'], number> = { overdue: 0, deadline: 1, soon: 2, project: 3 };
 /** งานด่วนที่กำหนดภายในกี่วันจึงจะขึ้นเตือน */
 const URGENT_DAYS = 3;
+/** งานที่มีเดดไลน์ภายในกี่วันจึงจะขึ้นเตือน */
+const DEADLINE_DAYS = 3;
 /** ตรงกับเกณฑ์ "ใกล้ถึงกำหนด" ในหน้าวิชาและโปรเจกต์ */
 const PROJECT_DAYS = 7;
 
@@ -67,6 +69,13 @@ export function collectAlerts(tasks: Task[], projects: Project[]): Alert[] {
   const out: Alert[] = [];
   for (const t of tasks) {
     if (t.done) continue;
+    if (t.due) {
+      // งานที่มีเดดไลน์: เตือนตามเดดไลน์อย่างเดียว ไม่ดูวันที่ลงตาราง
+      if (daysUntil(t.due) <= DEADLINE_DAYS) {
+        out.push({ id: t.id, kind: t.due < today ? 'overdue' : 'deadline', title: t.title, label: `เดดไลน์ ${dueLabel(t.due)}`, date: t.due });
+      }
+      continue;
+    }
     if (t.date < today) out.push({ id: t.id, kind: 'overdue', title: t.title, label: dueLabel(t.date), date: t.date });
     else if (t.priority && daysUntil(t.date) <= URGENT_DAYS) out.push({ id: t.id, kind: 'soon', title: t.title, label: dueLabel(t.date), date: t.date });
   }

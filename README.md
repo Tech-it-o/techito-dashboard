@@ -27,6 +27,20 @@ subject or project show its colour in the calendar and task lists. Deleting a su
 keeps its tasks; they just become unlinked. With the AI assistant running you can also say things
 like "เพิ่มวิชาฟิสิกส์ สอบ 15 ธันวาคม" or "การบ้านฟิสิกส์บทที่ 3 ส่งวันพฤหัส".
 
+## Deadlines
+
+A task has a `date` (the day it is scheduled) and an optional `due` (deadline). Set it from the
+subject page (**+ เดดไลน์** on each task, or when adding a task) or ask Muki. Tasks with a deadline
+count as overdue only after the deadline, and show in the alerts card from three days before.
+Inside a subject, tasks are grouped by day; finished past days are folded away.
+
+## Import from Google Sheet
+
+Open a subject or project and paste a Google Sheet link under **นำเข้างานจาก Google Sheet**. The
+sheet must be shared as "anyone with the link can view". Columns read: `วันที่` (e.g. `2 Nov`),
+`หัวข้อ`, `ช่วงเวลา`, `ชื่อโจทย์`. New problems dated before today are imported as done. The link is
+remembered, so **ดึงข้อมูลล่าสุด** adds only new rows; existing tasks and their done state are kept.
+
 ## AI assistant (Claude)
 
 The chat panel on the right talks to **Claude** (`claude-opus-5-5`) through a small local server,
@@ -81,7 +95,9 @@ src/
     DashboardView.tsx           collage home page
     DashboardCards.tsx          today, alerts, progress, projects, competitions
     PageWipe.tsx                page transition overlay
-    PointerEffects.tsx          cat-paw mouse trail, click burst and click sound
+    PointerEffects.tsx          cat-paw mouse trail, click effect (paw stamp or anime sparkle) and click sound
+    SettingsView.tsx            settings page: choose the click effect
+    SheetSync.tsx               link a Google Sheet to a subject and pull its problems as tasks
     FlipClock.tsx               24-hour flip clock
     Card.tsx                    card shell with loading / error states and error boundary
     CalendarView.tsx            month / week grid + agenda for the selected day
@@ -102,6 +118,8 @@ src/
     tasks.ts                    Task type, localStorage, fuzzy task lookup
     projects.ts                 Project type (subject / project), colours, progress stats
     dashboard.ts                values derived for the dashboard: today summary, alerts
+    preferences.ts              user settings kept in localStorage (click effect, linked sheets)
+    sheetImport.ts              Google Sheet CSV → tasks (date, topic, period, problem name)
 public/
   images/character.png          main character cut-out
   images/muki-avatar.png        Muki avatar

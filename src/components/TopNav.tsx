@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { AiStatus } from '../lib/assistant';
 import { Avatar } from './Avatar';
 
-export type View = 'dashboard' | 'calendar' | 'tasks' | 'projects';
+export type View = 'dashboard' | 'calendar' | 'tasks' | 'projects' | 'settings';
 
 interface Props {
   view: View;
@@ -23,6 +23,7 @@ const ITEMS: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'calendar', label: 'ปฏิทิน', icon: <><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></> },
   { id: 'tasks', label: 'งานทั้งหมด', icon: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3.5 6 1.2 1.2L7 5M3.5 12l1.2 1.2L7 11M3.5 18l1.2 1.2L7 17" /></> },
   { id: 'projects', label: 'วิชาและโปรเจกต์', icon: <><path d="M4 19V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" /><path d="M8 13h8M8 16.5h5" /></> },
+  { id: 'settings', label: 'ตั้งค่า', icon: <><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.3 2.3a1.7 1.7 0 0 0 1.1 2.6c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c.9 1.5-.8 3.3-2.3 2.3a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5.9-3.3-.8-2.3-2.3a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.6c-.9-1.5.8-3.3 2.3-2.3 1 .6 2.3.1 2.6-1.1Z" /><circle cx="12" cy="12" r="3" /></> },
 ];
 
 export function TopNav({ view, openCount, aiStatus, onView }: Props) {

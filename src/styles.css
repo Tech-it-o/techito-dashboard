@@ -587,6 +587,59 @@ mark.flag { background: var(--hl-flag); color: var(--hl-flag-ink); }
 .sw input:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 .form-actions { display: flex; gap: 6px; margin-left: auto; }
 
+/* ---------- เดดไลน์และงานรายวันในวิชา ---------- */
+.chip.due { background: var(--soft-2); color: var(--ink); }
+.chip.due.soon { background: var(--accent-fill); color: var(--on-accent); }
+.chip.due.late { background: var(--rose-soft); color: var(--rose); }
+.chip.due.muted { background: var(--soft); color: var(--muted); }
+.task.has-due-edit { grid-template-columns: 22px 108px minmax(0, 1fr) auto auto; }
+.due-add { border: 0; background: none; color: var(--primary); font-size: 13px; font-weight: 600; padding: 4px 8px; border-radius: var(--r-sm); white-space: nowrap; }
+.due-add:hover { background: var(--soft); }
+.due-edit { display: inline-flex; align-items: center; gap: 2px; }
+.due-edit input, .qa-due input { padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); font-size: 13px; color: var(--ink); }
+.due-edit input:focus-visible, .qa-due input:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
+.due-clear { width: 28px; height: 28px; }
+.qa-due { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.qa-due input { padding: 6px 10px; font-size: 14px; }
+.day-groups { display: grid; gap: 14px; margin-top: 4px; }
+.day-groups .disclosure { justify-self: start; }
+.day-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font: 600 15px/1.3 var(--font-display); }
+.day-group h3 .count { margin-left: auto; font: 500 12.5px/1 var(--font-body); color: var(--muted); }
+.day-group .task-list { border-left: 2px solid var(--soft-2); padding-left: 6px; }
+
+/* ---------- เชื่อม Google Sheet ---------- */
+.sheet-sync { display: grid; gap: 6px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.sheet-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.sheet-form input { padding: 7px 11px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); min-width: 0; }
+.sheet-form input:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent); }
+.sheet-form input::placeholder { color: var(--muted); opacity: 1; }
+.sheet-linked { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.sheet-label { margin-right: auto; color: var(--muted); font-size: 13.5px; }
+.sheet-label a { color: var(--primary); font-weight: 600; }
+.sheet-status { margin: 0; font-size: 13.5px; color: var(--primary); font-weight: 600; }
+.sheet-status.error { color: var(--rose); }
+
+/* ---------- ตั้งค่า ---------- */
+.setting-group { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+.setting-group legend { padding: 0; margin-bottom: 2px; font: 600 18px/1.3 var(--font-display); }
+.setting-hint { margin: 0; color: var(--muted); font-size: 14px; }
+.setting-note { margin: 0; color: var(--accent-ink); font-size: 13px; }
+.effect-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.effect-option {
+  position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; cursor: pointer;
+  border: 1.5px solid var(--line); border-radius: var(--r-lg); background: var(--surface);
+}
+.effect-option:hover { background: var(--soft); }
+.effect-option.selected { border-color: var(--accent-fill); background: var(--accent-soft); }
+.effect-option:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.effect-option input { position: absolute; opacity: 0; pointer-events: none; }
+.effect-option::after { content: ""; flex: none; margin-left: auto; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted); }
+.effect-option.selected::after { border-color: var(--accent-fill); box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 10px var(--accent-fill); }
+.effect-icon { width: 44px; height: 44px; flex: none; padding: 9px; border-radius: 50%; background: var(--soft-2); color: var(--accent-ink); fill: currentColor; stroke: none; }
+.effect-option strong { display: block; font: 600 16px/1.3 var(--font-display); }
+.effect-option small { display: block; color: var(--muted); font-size: 13px; }
+.effect-try { display: grid; place-items: center; min-height: 180px; border: 1.5px dashed var(--line); border-radius: var(--r-lg); background: var(--soft); color: var(--muted); font-size: 14px; }
+
 /* ---------- หน้า Welcome ---------- */
 .welcome-screen {
   position: relative; isolation: isolate; min-height: 100dvh; overflow: hidden;
@@ -699,6 +752,12 @@ mark.flag { background: var(--hl-flag); color: var(--hl-flag-ink); }
   .grid-cal.month .ev b { display: none; } /* ช่องแคบ: เหลือแค่ชื่องาน */
 }
 
+/* เมนู 5 อัน: จอแคบกว่านี้เหลือแต่ไอคอน ชื่อเมนูยังอยู่ให้โปรแกรมอ่านหน้าจอ */
+@media (max-width: 1100px) {
+  .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-items button { position: relative; }
+}
+
 /* ---------- Mobile ---------- */
 @media (max-width: 767px) {
   .poster { padding: 8px 12px 18px; }
@@ -739,6 +798,8 @@ mark.flag { background: var(--hl-flag); color: var(--hl-flag-ink); }
   .task-time { grid-column: 2; grid-row: 1; }
   .task-title { grid-column: 2; grid-row: 2; }
   .task .del { grid-column: 3; grid-row: 1 / span 2; opacity: 1; }
+  .task.has-due-edit { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .task.has-due-edit .due-add, .task.has-due-edit .due-edit { grid-column: 2; grid-row: 3; justify-self: start; }
   .view-head h1 { font-size: 23px; }
 
   .welcome-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 38dvh) auto; align-content: start; gap: 8px; padding: 58px 20px 20px; }

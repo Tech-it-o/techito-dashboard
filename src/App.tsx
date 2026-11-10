@@ -10,19 +10,21 @@ import { WelcomeScreen } from './components/WelcomeScreen';
 import { CharacterLayer, PosterBackdrop } from './components/Poster';
 import { CardBoundary } from './components/Card';
 import { todaySummary } from './lib/dashboard';
+import { mergeImported, type ImportedTask } from './lib/sheetImport';
 import { usePageTransition } from './hooks/usePageTransition';
 import { PageWipe } from './components/PageWipe';
 import { CalendarView, type CalMode } from './components/CalendarView';
 import { TaskListView } from './components/TaskListView';
 import { ProjectsView } from './components/ProjectsView';
+import { SettingsView } from './components/SettingsView';
 import { loadProjects, saveProjects, type Project } from './lib/projects';
 import { AssistantPanel, type ChatMsg } from './components/AssistantPanel';
 
 const MODE_KEY = 'voice-planner.calmode';
 const VIEW_KEY = 'voice-planner.view';
-const VIEWS: View[] = ['dashboard', 'calendar', 'tasks', 'projects'];
-const VIEW_LABEL: Record<View, string> = { dashboard: 'แดชบอร์ด', calendar: 'ปฏิทิน', tasks: 'งานทั้งหมด', projects: 'วิชาและโปรเจกต์' };
-const SHEET_SCRIPT: Record<Exclude<View, 'dashboard'>, string> = { calendar: 'calendar', tasks: 'my tasks', projects: 'subjects' };
+const VIEWS: View[] = ['dashboard', 'calendar', 'tasks', 'projects', 'settings'];
+const VIEW_LABEL: Record<View, string> = { dashboard: 'แดชบอร์ด', calendar: 'ปฏิทิน', tasks: 'งานทั้งหมด', projects: 'วิชาและโปรเจกต์', settings: 'ตั้งค่า' };
+const SHEET_SCRIPT: Record<Exclude<View, 'dashboard'>, string> = { calendar: 'calendar', tasks: 'my tasks', projects: 'subjects', settings: 'settings' };
 
 /** ผลของคำสั่งพื้นฐาน (ตัวแยกคำสั่งในเครื่อง ใช้เมื่อผู้ช่วย AI ไม่พร้อม) */
 type RuleResult =
@@ -198,11 +200,20 @@ export default function App() {
     tasks.map((t) => (t.projectId === p.id ? { ...t, projectId: undefined } : t)), // งานยังอยู่ แค่ไม่ผูกกับรายการนี้
     projects.filter((x) => x.id !== p.id),
   );
-  const addTask = (t: Pick<Task, 'title' | 'date' | 'start' | 'projectId'>) => {
+  const addTask = (t: Pick<Task, 'title' | 'date' | 'start' | 'projectId' | 'due'>) => {
     const task: Task = { ...t, id: uid(), end: null, priority: false, done: false };
     edit([...tasks, task]);
     setFlashId(task.id);
   };
+  /** นำเข้างานจาก Google Sheet: เพิ่มเฉพาะงานใหม่ และกดย้อนกลับได้เหมือนการแก้ไขอื่น */
+  const importTasks = (projectId: string, items: ImportedTask[]) => {
+    const r = mergeImported(tasks, projectId, items, uid);
+    if (r.added) edit(r.next);
+    return { added: r.added, skipped: r.skipped, markedDone: r.markedDone };
+  };
+  /** ตั้งหรือลบเดดไลน์ (undefined จะไม่ถูกเก็บใน localStorage) */
+  const setDue = (t: Task, due: string | null) =>
+    edit(tasks.map((x) => (x.id === t.id ? { ...x, due: due ?? undefined } : x)));
   const assign = (taskId: string, projectId: string) =>
     edit(tasks.map((t) => (t.id === taskId ? { ...t, projectId, sample: undefined } : t)));
   const projectMap = new Map(projects.map((p) => [p.id, p]));
@@ -252,7 +263,9 @@ export default function App() {
               <CharacterLayer variant="peek" />
               <div className="sheet">
                 <CardBoundary>
-                  {view === 'projects' ? (
+                  {view === 'settings' ? (
+                    <SettingsView />
+                  ) : view === 'projects' ? (
                     <ProjectsView
                       projects={projects}
                       tasks={tasks}
@@ -261,6 +274,8 @@ export default function App() {
                       onDeleteProject={deleteProject}
                       onAddTask={addTask}
                       onAssign={assign}
+                      onImportTasks={importTasks}
+                      onSetDue={setDue}
                       onToggleDone={toggleDone}
                       onDelete={remove}
                     />

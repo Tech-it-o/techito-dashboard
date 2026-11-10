@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { addDays, fromYmd, ymd } from '../lib/parser';
-import { byTime, thaiDate, todayYmd, type Task } from '../lib/tasks';
+import { byTime, isOverdue, thaiDate, todayYmd, type Task } from '../lib/tasks';
 import type { Project } from '../lib/projects';
 import { TaskRow } from './TaskRow';
 
@@ -20,10 +20,10 @@ export function TaskListView({ tasks, projects, flashId, onOpenDay, onToggleDone
 
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done).sort((a, b) => b.date.localeCompare(a.date) || byTime(a, b));
-  const overdue = open.filter((t) => t.date < today).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+  const overdue = open.filter((t) => isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
 
   const groups = new Map<string, Task[]>();
-  open.filter((t) => t.date >= today).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)).forEach((t) => {
+  open.filter((t) => !isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)).forEach((t) => {
     const g = groups.get(t.date);
     if (g) g.push(t); else groups.set(t.date, [t]);
   });
