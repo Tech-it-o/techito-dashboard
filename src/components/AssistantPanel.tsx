@@ -135,11 +135,14 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
 
       <div className="chat" ref={scroller} aria-live="polite">
         {messages.length === 0 && (
-          <div className="welcome">
-            <p>
-              สวัสดีค่ะ หนูชื่อ Muki (มุกิ){' '}
-              {ai ? 'ถามเรื่องตารางหรือให้ช่วยลงงานได้เลยนะคะ' : 'บอกงานที่อยากให้จด แล้วหนูจะลงตารางให้ค่ะ'}
-            </p>
+          <div className="chat-welcome">
+            <div className="line">
+              <Avatar size="sm" />
+              <p>
+                สวัสดีค่ะ หนูชื่อ Muki (มุกิ){' '}
+                {ai ? 'ถามเรื่องตารางหรือให้ช่วยลงงานได้เลยนะคะ' : 'บอกงานที่อยากให้จด แล้วหนูจะลงตารางให้ค่ะ'}
+              </p>
+            </div>
             <div className="suggest">
               {(ai ? AI_SUGGESTIONS : RULE_SUGGESTIONS).map((s) => (
                 <button key={s} type="button" onClick={() => send(s)} disabled={busy}>{s}</button>
@@ -149,6 +152,7 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`} data-tone={m.tone || undefined}>
+            {m.role === 'assistant' && <Avatar size="sm" />}
             <div className="bubble">{m.cmd ? <Highlight cmd={m.cmd} /> : m.body ?? m.text}</div>
             {m.id === undoId && (
               <button type="button" className="undo" onClick={onUndo}>ย้อนกลับการเปลี่ยนแปลงนี้</button>
@@ -158,6 +162,7 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
         {interim && <div className="msg user interim"><div className="bubble">{interim}</div></div>}
         {busy && (
           <div className="msg assistant typing" aria-label="ผู้ช่วยกำลังคิด">
+            <Avatar size="sm" />
             <div className="bubble"><i /><i /><i /></div>
           </div>
         )}

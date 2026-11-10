@@ -3,18 +3,26 @@ import { parse, type Command } from './lib/parser';
 import { describe, findTask, loadTasks, saveTasks, spokenWhen, todayYmd, uid, type Task } from './lib/tasks';
 import { askAssistant, checkAssistant, AssistantError, type AiStatus, type ChatTurn } from './lib/assistant';
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis';
-import { playSfx } from './lib/sounds';
-import { Sidebar, type View } from './components/Sidebar';
+import { MUTE_KEY, playSfx } from './lib/sounds';
+import { TopNav, type View } from './components/TopNav';
+import { DashboardView } from './components/DashboardView';
+import { WelcomeScreen } from './components/WelcomeScreen';
+import { CharacterLayer, PosterBackdrop } from './components/Poster';
+import { CardBoundary } from './components/Card';
+import { todaySummary } from './lib/dashboard';
+import { usePageTransition } from './hooks/usePageTransition';
+import { PageWipe } from './components/PageWipe';
 import { CalendarView, type CalMode } from './components/CalendarView';
 import { TaskListView } from './components/TaskListView';
 import { ProjectsView } from './components/ProjectsView';
 import { loadProjects, saveProjects, type Project } from './lib/projects';
 import { AssistantPanel, type ChatMsg } from './components/AssistantPanel';
 
-const MUTE_KEY = 'voice-planner.muted';
 const MODE_KEY = 'voice-planner.calmode';
 const VIEW_KEY = 'voice-planner.view';
-const VIEWS: View[] = ['calendar', 'tasks', 'projects'];
+const VIEWS: View[] = ['dashboard', 'calendar', 'tasks', 'projects'];
+const VIEW_LABEL: Record<View, string> = { dashboard: 'แดชบอร์ด', calendar: 'ปฏิทิน', tasks: 'งานทั้งหมด', projects: 'วิชาและโปรเจกต์' };
+const SHEET_SCRIPT: Record<Exclude<View, 'dashboard'>, string> = { calendar: 'calendar', tasks: 'my tasks', projects: 'subjects' };
 
 /** ผลของคำสั่งพื้นฐาน (ตัวแยกคำสั่งในเครื่อง ใช้เมื่อผู้ช่วย AI ไม่พร้อม) */
 type RuleResult =
@@ -59,7 +67,9 @@ function runRules(cmd: Command, tasks: Task[]): RuleResult | null {
 export default function App() {
   const [tasks, setTasks] = useState<Task[]>(loadTasks);
   const [selected, setSelected] = useState(todayYmd);
-  const [view, setViewState] = useState<View>(() => VIEWS.find((v) => v === localStorage.getItem(VIEW_KEY)) ?? 'calendar');
+  const [view, setViewState] = useState<View>(() => VIEWS.find((v) => v === localStorage.getItem(VIEW_KEY)) ?? 'dashboard');
+  /** หน้า Welcome: แสดงทุกครั้งที่เปิดเว็บ เข้าแล้วจำวิธีเข้าไว้ใช้กำหนด animation */
+  const [entered, setEntered] = useState<'enter' | 'skip' | null>(null);
   const setView = useCallback((v: View) => {
     setViewState(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* ignore */ }
@@ -72,6 +82,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState<AiStatus>('checking');
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
+  const { wipe, run: runWipe, cancel: cancelWipe } = usePageTransition();
   const tts = useSpeechSynthesis('th-TH');
   const { speak, cancel } = tts;
   const tasksRef = useRef(tasks);
@@ -198,79 +209,125 @@ export default function App() {
 
   const openCount = tasks.filter((t) => !t.done).length;
 
+  /** เปลี่ยนหน้าจากการกดของผู้ใช้ พร้อมม่าน ส่วนการเปลี่ยนหน้าจากผู้ช่วยยังใช้ setView ตรง ๆ */
+  const goTo = (v: View, before?: () => void) => {
+    if (v === view) { before?.(); return; }
+    runWipe(VIEW_LABEL[v], () => { before?.(); setView(v); });
+  };
+  const openDay = (d: string) => goTo('calendar', () => selectDay(d));
+  const skipWelcome = () => { cancelWipe(); setEntered('skip'); };
+  const enterDashboard = () => runWipe(VIEW_LABEL.dashboard, () => { setView('dashboard'); setEntered('enter'); });
+
+  if (!entered) {
+    return (
+      <>
+        <WelcomeScreen summary={todaySummary(tasks)} onEnter={enterDashboard} onSkip={skipWelcome} />
+        {wipe && <PageWipe wipe={wipe} />}
+      </>
+    );
+  }
+
   return (
-    <div className="app">
-      <Sidebar view={view} openCount={openCount} aiStatus={aiStatus} onView={setView} />
+    <div className={'poster' + (entered === 'enter' ? ' enter' : '')}>
+      <PosterBackdrop />
+      <TopNav view={view} openCount={openCount} aiStatus={aiStatus} onView={goTo} />
 
-      <main className="main">
-        {view === 'projects' ? (
-          <ProjectsView
-            projects={projects}
-            tasks={tasks}
-            flashId={flashId}
-            onSaveProject={saveProject}
-            onDeleteProject={deleteProject}
-            onAddTask={addTask}
-            onAssign={assign}
-            onToggleDone={toggleDone}
-            onDelete={remove}
-          />
-        ) : view === 'calendar' ? (
-          <CalendarView
-            tasks={tasks}
-            projects={projectMap}
-            selected={selected}
-            mode={calMode}
-            flashId={flashId}
-            onMode={changeMode}
-            onSelect={selectDay}
-            onToggleDone={toggleDone}
-            onDelete={remove}
-          />
-        ) : (
-          <TaskListView
-            tasks={tasks}
-            projects={projectMap}
-            flashId={flashId}
-            onOpenDay={(d) => { selectDay(d); setView('calendar'); }}
-            onToggleDone={toggleDone}
-            onDelete={remove}
-          />
-        )}
-        {undoStack && !undoStack.msgId && (
-          <div className="toast" role="status">
-            เปลี่ยนแปลงแล้ว
-            <button type="button" onClick={undo}>ย้อนกลับ</button>
-          </div>
-        )}
-        <p className="foot">
-          ข้อมูลเก็บไว้ในเบราว์เซอร์เครื่องนี้ การรับเสียงใช้ระบบของเบราว์เซอร์ (แนะนำ Chrome หรือ Edge) ·{' '}
-          {tts.engine === 'wayu' ? (
-            <>เสียงพูด: <a href="https://huggingface.co/wayu-ai/wayu-paxa-tts-edge" target="_blank" rel="noreferrer">Wayu-Paxa-TTS-Edge</a> โดย Wayu Research (CC BY-NC 4.0)</>
+      <div className="stage">
+        <main className="main">
+          {view === 'dashboard' ? (
+            <DashboardView
+              tasks={tasks}
+              projects={projects}
+              projectMap={projectMap}
+              flashId={flashId}
+              messages={messages}
+              onOpenDay={openDay}
+              onView={goTo}
+              onToggleDone={toggleDone}
+              onDelete={remove}
+            />
           ) : (
-            'เสียงพูด: เสียงของเบราว์เซอร์ (เปิด npm run tts เพื่อใช้เสียง Wayu)'
+            <div className="sheet-wrap" key={view}>
+              <span className="poster-script sheet-script" aria-hidden="true">{SHEET_SCRIPT[view]}</span>
+              <CharacterLayer variant="peek" />
+              <div className="sheet">
+                <CardBoundary>
+                  {view === 'projects' ? (
+                    <ProjectsView
+                      projects={projects}
+                      tasks={tasks}
+                      flashId={flashId}
+                      onSaveProject={saveProject}
+                      onDeleteProject={deleteProject}
+                      onAddTask={addTask}
+                      onAssign={assign}
+                      onToggleDone={toggleDone}
+                      onDelete={remove}
+                    />
+                  ) : view === 'calendar' ? (
+                    <CalendarView
+                      tasks={tasks}
+                      projects={projectMap}
+                      selected={selected}
+                      mode={calMode}
+                      flashId={flashId}
+                      onMode={changeMode}
+                      onSelect={selectDay}
+                      onToggleDone={toggleDone}
+                      onDelete={remove}
+                    />
+                  ) : (
+                    <TaskListView
+                      tasks={tasks}
+                      projects={projectMap}
+                      flashId={flashId}
+                      onOpenDay={openDay}
+                      onToggleDone={toggleDone}
+                      onDelete={remove}
+                    />
+                  )}
+                </CardBoundary>
+              </div>
+            </div>
           )}
-        </p>
-      </main>
+          {undoStack && !undoStack.msgId && (
+            <div className="toast" role="status">
+              เปลี่ยนแปลงแล้ว
+              <button type="button" onClick={undo}>ย้อนกลับ</button>
+            </div>
+          )}
+          <p className="foot">
+            ข้อมูลเก็บไว้ในเบราว์เซอร์เครื่องนี้ การรับเสียงใช้ระบบของเบราว์เซอร์ (แนะนำ Chrome หรือ Edge) ·{' '}
+            {tts.engine === 'wayu' ? (
+              <>เสียงพูด: <a href="https://huggingface.co/wayu-ai/wayu-paxa-tts-edge" target="_blank" rel="noreferrer">Wayu-Paxa-TTS-Edge</a> โดย Wayu Research (CC BY-NC 4.0)</>
+            ) : (
+              'เสียงพูด: เสียงของเบราว์เซอร์ (เปิด npm run tts เพื่อใช้เสียง Wayu)'
+            )}
+          </p>
+        </main>
 
-      <AssistantPanel
-        messages={messages}
-        aiStatus={aiStatus}
-        busy={busy}
-        undoId={undoStack?.msgId ?? null}
-        voice={{
-          supported: tts.supported,
-          speaking: tts.speaking,
-          missingVoice: tts.missingVoice,
-          muted,
-          onToggleMute: toggleMute,
-          onListenStart: cancel,
-        }}
-        onSend={send}
-        onError={onVoiceError}
-        onUndo={undo}
-        onClear={() => { setMessages([]); setUndo(null); cancel(); }}
-      />
+        <CardBoundary>
+          <AssistantPanel
+            messages={messages}
+            aiStatus={aiStatus}
+            busy={busy}
+            undoId={undoStack?.msgId ?? null}
+            voice={{
+              supported: tts.supported,
+              speaking: tts.speaking,
+              missingVoice: tts.missingVoice,
+              muted,
+              onToggleMute: toggleMute,
+              onListenStart: cancel,
+            }}
+            onSend={send}
+            onError={onVoiceError}
+            onUndo={undo}
+            onClear={() => { setMessages([]); setUndo(null); cancel(); }}
+          />
+        </CardBoundary>
+      </div>
+      {wipe && <PageWipe wipe={wipe} />}
     </div>
   );
 }

@@ -1,4 +1,6 @@
-# Muki: ตารางงานสั่งเสียง
+# Techito Dashboard
+
+Personal schedule dashboard by Techito Tamani. The built-in AI assistant is called **Muki**.
 
 React + TypeScript + Vite app for managing a weekly schedule with Thai voice commands.
 
@@ -71,25 +73,38 @@ The first `npm run tts` downloads the model weights from Hugging Face. Change th
 src/
   main.tsx                      entry point
   App.tsx                       state: tasks, chat, undo; sends messages to Claude or the parser
-  styles.css                    all styles (purple theme, light/dark variables)
+  styles.css                    all styles (poster theme from the character's black and magenta, light/dark variables, z-index layers, motion)
   components/
-    Sidebar.tsx                 navigation + AI status
+    WelcomeScreen.tsx           opening screen, shown on every load (Enter = dashboard, Esc = skip)
+    TopNav.tsx                  navigation + AI status
+    Poster.tsx                  backdrop, character layer, poster date
+    DashboardView.tsx           collage home page
+    DashboardCards.tsx          today, alerts, progress, projects, competitions
+    PageWipe.tsx                page transition overlay
+    PointerEffects.tsx          cat-paw mouse trail, click burst and click sound
+    FlipClock.tsx               24-hour flip clock
+    Card.tsx                    card shell with loading / error states and error boundary
     CalendarView.tsx            month / week grid + agenda for the selected day
     TaskListView.tsx            all tasks: overdue, upcoming by day, done
     ProjectsView.tsx            subjects and projects: progress, due dates, their tasks
     TaskRow.tsx                 one task (checkbox, time, title, delete)
     AssistantPanel.tsx          chat with the assistant: mic, messages, composer
     Highlight.tsx               command text with highlighted command/date/time parts
-    Avatar.tsx                  the assistant's face
+    Avatar.tsx                  Muki's picture, with mood and speaking animation
   hooks/
     useSpeechRecognition.ts     Web Speech API wrapper
     useSpeechSynthesis.ts       assistant voice (Wayu TTS or browser)
+    usePageTransition.ts        page transition timing, interrupts, reduced motion
   lib/
     assistant.ts                client for the Claude assistant server
     parser.ts                   Thai sentence → command (add/move/done/delete)
     parser.test.ts              parser tests
     tasks.ts                    Task type, localStorage, fuzzy task lookup
     projects.ts                 Project type (subject / project), colours, progress stats
+    dashboard.ts                values derived for the dashboard: today summary, alerts
+public/
+  images/character.png          main character cut-out
+  images/muki-avatar.png        Muki avatar
 tts-server/
   server.py                     local TTS server (FastAPI + wayu-tts)
   assistant.py                  AI assistant server (FastAPI + Anthropic SDK)
