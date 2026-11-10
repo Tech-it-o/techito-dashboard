@@ -35,6 +35,7 @@ SYSTEM = """คุณคือ "Muki" (อ่านว่า มุกิ) ผ�
 
 สิ่งที่คุณทำได้:
 - เพิ่ม แก้ไข เลื่อน ทำเครื่องหมายเสร็จ และลบงาน โดยเรียกเครื่องมือ add_task / update_task / delete_task
+- งานมี date คือวันที่ลงตาราง และ due คือเดดไลน์ (วันกำหนดส่ง) ถ้าผู้ใช้บอกกำหนดส่ง ให้ใส่ due แยกจาก date
 - ผู้ใช้มี "วิชา" (subject) และ "โปรเจกต์" (project) งานแต่ละชิ้นผูกกับวิชาหรือโปรเจกต์ได้ผ่าน project_id สร้างรายการใหม่ด้วย add_project
 - สรุปภาพรวม เช่น วิชาไหนใกล้สอบ โปรเจกต์ไหนคืบหน้าเท่าไหร่ งานไหนค้าง
 - ตอบคำถามเกี่ยวกับตาราง เช่น วันไหนว่าง พรุ่งนี้มีอะไร งานไหนด่วน ช่วยวางแผนวันหรือสัปดาห์
@@ -58,6 +59,7 @@ SYSTEM = """คุณคือ "Muki" (อ่านว่า มุกิ) ผ�
 
 _TIME = {"type": ["string", "null"], "description": "เวลาแบบ 24 ชั่วโมง HH:MM หรือ null"}
 _PROJECT = {"type": ["string", "null"], "description": "id ของวิชา/โปรเจกต์ที่งานนี้อยู่ หรือ null ถ้าไม่ผูก"}
+_DUE = {"type": ["string", "null"], "description": "เดดไลน์ (วันกำหนดส่ง) YYYY-MM-DD หรือ null ถ้าไม่มี"}
 COLORS = ["violet", "rose", "teal", "amber", "blue", "green"]
 TOOLS: list[dict[str, Any]] = [
     {
@@ -72,13 +74,14 @@ TOOLS: list[dict[str, Any]] = [
                 "end": _TIME,
                 "priority": {"type": "boolean", "description": "true ถ้าผู้ใช้บอกว่าด่วนหรือสำคัญ"},
                 "project_id": _PROJECT,
+                "due": _DUE,
             },
             "required": ["title", "date"],
         },
     },
     {
         "name": "update_task",
-        "description": "แก้ไขงานที่มีอยู่: เปลี่ยนชื่อ เลื่อนวัน/เวลา ทำเครื่องหมายเสร็จ หรือเปลี่ยนความด่วน ใส่เฉพาะช่องที่ต้องการเปลี่ยน",
+        "description": "แก้ไขงานที่มีอยู่: เปลี่ยนชื่อ เลื่อนวัน/เวลา ตั้งหรือเลื่อนเดดไลน์ ทำเครื่องหมายเสร็จ หรือเปลี่ยนความด่วน ใส่เฉพาะช่องที่ต้องการเปลี่ยน (due เป็น null คือลบเดดไลน์)",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -90,6 +93,7 @@ TOOLS: list[dict[str, Any]] = [
                 "done": {"type": "boolean"},
                 "priority": {"type": "boolean"},
                 "project_id": _PROJECT,
+                "due": _DUE,
             },
             "required": ["id"],
         },
@@ -131,6 +135,7 @@ class Task(BaseModel):
     done: bool = False
     sample: bool | None = None
     projectId: str | None = None
+    due: str | None = None  # เดดไลน์ YYYY-MM-DD
 
 
 class Project(BaseModel):
@@ -199,7 +204,7 @@ def _task_view(t: Task) -> dict[str, Any]:
     return {
         "id": t.id, "title": t.title, "date": t.date, "weekday": THAI_DAYS[d.weekday()],
         "start": _fmt_time(t.start), "end": _fmt_time(t.end), "priority": t.priority, "done": t.done,
-        "project_id": t.projectId,
+        "project_id": t.projectId, "due": t.due,
     }
 
 
@@ -248,6 +253,7 @@ def run_tool(name: str, args: dict[str, Any], tasks: list[Task], projects: list[
             start=_parse_time(args.get("start")), end=_parse_time(args.get("end")),
             priority=bool(args.get("priority", False)),
             projectId=_parse_project(args.get("project_id"), projects),
+            due=_parse_date(args["due"]) if args.get("due") else None,
         )
         if t.start is None:
             t.end = None
@@ -279,6 +285,8 @@ def run_tool(name: str, args: dict[str, Any], tasks: list[Task], projects: list[
             t.priority = bool(args["priority"])
         if "project_id" in args:
             t.projectId = _parse_project(args["project_id"], projects)
+        if "due" in args:
+            t.due = _parse_date(args["due"]) if args["due"] else None
         t.sample = None
         changes.append(Change(kind="update", id=t.id, title=t.title))
         return json.dumps({"ok": True, "task": _task_view(t)}, ensure_ascii=False)

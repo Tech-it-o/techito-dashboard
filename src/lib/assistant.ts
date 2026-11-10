@@ -53,8 +53,8 @@ export async function askAssistant(message: string, history: ChatTurn[], tasks: 
   }
   const body = (await res.json()) as AssistantResult;
   // เซิร์ฟเวอร์ส่ง null กลับมาในช่องที่ไม่มีค่า — ล้างทิ้งให้ตรงกับชนิด Task / Project
-  body.tasks = body.tasks.map(({ sample, projectId, ...t }) => ({
-    ...t, ...(sample ? { sample } : {}), ...(projectId ? { projectId } : {}),
+  body.tasks = body.tasks.map(({ sample, projectId, due, ...t }) => ({
+    ...t, ...(sample ? { sample } : {}), ...(projectId ? { projectId } : {}), ...(due ? { due } : {}),
   }));
   body.projects = body.projects.map(({ note, ...p }) => (note ? { ...p, note } : p));
   return body;

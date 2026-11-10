@@ -12,6 +12,8 @@ export interface Task {
   sample?: boolean;
   /** วิชาหรือโปรเจกต์ที่งานนี้อยู่ (ดู lib/projects.ts) */
   projectId?: string;
+  /** เดดไลน์ (วันกำหนดส่ง) YYYY-MM-DD ถ้ามี ต่างจาก date ซึ่งเป็นวันที่ลงตาราง */
+  due?: string;
 }
 
 const STORE = 'voice-planner.tasks.v1';
@@ -74,6 +76,10 @@ export function findTask(tasks: Task[], query: string, date: string | null): Tas
   }
   return best?.t ?? null;
 }
+
+/** งานค้าง: ถ้ามีเดดไลน์ นับเมื่อเลยเดดไลน์ ถ้าไม่มี นับเมื่อเลยวันที่ลงตาราง */
+export const isOverdue = (t: Pick<Task, 'done' | 'date' | 'due'>, today: string) =>
+  !t.done && (t.due ? t.due < today : t.date < today);
 
 /** เรียงงานในวันเดียวกัน: งานทั้งวันก่อน แล้วตามเวลาเริ่ม แล้วตามชื่อ */
 export const byTime = (a: Task, b: Task) =>

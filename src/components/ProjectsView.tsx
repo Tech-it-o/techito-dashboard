@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { fromYmd } from '../lib/parser';
-import { thaiDate, todayYmd, type Task } from '../lib/tasks';
+import { byTime, thaiDate, todayYmd, type Task } from '../lib/tasks';
 import {
   COLOR_NAME, PROJECT_COLORS, dueLabel, daysUntil, nextColor, projectStats,
   type Project, type ProjectColor, type ProjectKind,
 } from '../lib/projects';
 import { TaskRow } from './TaskRow';
+import { SheetSync } from './SheetSync';
+import type { ImportedTask } from '../lib/sheetImport';
 
 const KIND_LABEL: Record<ProjectKind, string> = { subject: 'วิชา', project: 'โปรเจกต์' };
 
@@ -17,10 +19,12 @@ interface Props {
   flashId: string | null;
   onSaveProject: (p: Project | Draft) => void;
   onDeleteProject: (p: Project) => void;
-  onAddTask: (task: Pick<Task, 'title' | 'date' | 'start' | 'projectId'>) => void;
+  onAddTask: (task: Pick<Task, 'title' | 'date' | 'start' | 'projectId' | 'due'>) => void;
   onAssign: (taskId: string, projectId: string) => void;
+  onImportTasks: (projectId: string, items: ImportedTask[]) => { added: number; skipped: number; markedDone: number };
   onToggleDone: (task: Task, done: boolean) => void;
   onDelete: (task: Task) => void;
+  onSetDue: (task: Task, due: string | null) => void;
 }
 
 const short = (date: string) => thaiDate(fromYmd(date), { weekday: 'short', day: 'numeric', month: 'short' });
@@ -103,7 +107,7 @@ interface ItemProps extends Props {
   onEdit: () => void;
 }
 
-function ProjectItem({ project: p, open, unassigned, tasks, flashId, onToggle, onEdit, onDeleteProject, onAddTask, onAssign, onToggleDone, onDelete }: ItemProps) {
+function ProjectItem({ project: p, open, unassigned, tasks, flashId, onToggle, onEdit, onDeleteProject, onAddTask, onAssign, onImportTasks, onToggleDone, onDelete, onSetDue }: ItemProps) {
   const s = projectStats(p, tasks);
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
   const dueSoon = p.due != null && daysUntil(p.due) <= 7;
@@ -137,17 +141,13 @@ function ProjectItem({ project: p, open, unassigned, tasks, flashId, onToggle, o
       {open && (
         <div className="proj-body" id={bodyId}>
           {s.tasks.length > 0 ? (
-            <ul className="task-list">
-              {s.tasks.map((t) => (
-                <TaskRow key={t.id} task={t} meta={short(t.date)} flash={t.id === flashId}
-                  onToggleDone={onToggleDone} onDelete={onDelete} />
-              ))}
-            </ul>
+            <DayGroups tasks={s.tasks} flashId={flashId} onToggleDone={onToggleDone} onDelete={onDelete} onSetDue={onSetDue} />
           ) : (
             <p className="empty">ยังไม่มีงานใน{KIND_LABEL[p.kind]}นี้ เพิ่มงานแรกด้านล่าง</p>
           )}
 
           <QuickAdd project={p} onAdd={onAddTask} />
+          <SheetSync project={p} onImport={onImportTasks} />
 
           <div className="proj-actions">
             {unassigned.length > 0 && (
@@ -169,19 +169,73 @@ function ProjectItem({ project: p, open, unassigned, tasks, flashId, onToggle, o
   );
 }
 
+interface DayGroupsProps {
+  tasks: Task[];
+  flashId: string | null;
+  onToggleDone: Props['onToggleDone'];
+  onDelete: Props['onDelete'];
+  onSetDue: Props['onSetDue'];
+}
+
+/** งานในวิชาแบ่งตามวัน: วันที่ผ่านไปแล้วและทำครบแล้วซ่อนไว้ กดดูได้ */
+function DayGroups({ tasks, flashId, onToggleDone, onDelete, onSetDue }: DayGroupsProps) {
+  const [showPast, setShowPast] = useState(false);
+  const today = todayYmd();
+
+  const groups = new Map<string, Task[]>();
+  [...tasks].sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)).forEach((t) => {
+    const g = groups.get(t.date);
+    if (g) g.push(t); else groups.set(t.date, [t]);
+  });
+  const all = [...groups];
+  const finished = ([date, list]: [string, Task[]]) => date < today && list.every((t) => t.done);
+  const pastCount = all.filter(finished).length;
+  const shown = showPast ? all : all.filter((g) => !finished(g));
+
+  return (
+    <div className="day-groups">
+      {pastCount > 0 && (
+        <button type="button" className="disclosure" aria-expanded={showPast} onClick={() => setShowPast(!showPast)}>
+          {showPast ? 'ซ่อนวันที่ทำครบแล้ว' : `แสดงวันที่ทำครบแล้ว (${pastCount} วัน)`}
+        </button>
+      )}
+      {shown.length === 0 && <p className="empty">ทำครบทุกงานแล้ว ยังไม่มีงานวันถัดไป</p>}
+      {shown.map(([date, list]) => {
+        const done = list.filter((t) => t.done).length;
+        return (
+          <section className="day-group" key={date} aria-label={thaiDate(fromYmd(date), { weekday: 'long', day: 'numeric', month: 'long' })}>
+            <h3>
+              {thaiDate(fromYmd(date), { weekday: 'short', day: 'numeric', month: 'short' })}
+              {date === today && <span className="today-tag">วันนี้</span>}
+              <span className="count">เสร็จ {done}/{list.length}</span>
+            </h3>
+            <ul className="task-list">
+              {list.map((t) => (
+                <TaskRow key={t.id} task={t} flash={t.id === flashId} onToggleDone={onToggleDone} onDelete={onDelete} onSetDue={onSetDue} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function QuickAdd({ project, onAdd }: { project: Project; onAdd: Props['onAddTask'] }) {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayYmd);
   const [time, setTime] = useState('');
+  const [due, setDue] = useState('');
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const v = title.trim();
     if (!v || !date) return;
     const [h, m] = time.split(':').map(Number);
-    onAdd({ title: v, date, start: time ? h * 60 + m : null, projectId: project.id });
+    onAdd({ title: v, date, start: time ? h * 60 + m : null, projectId: project.id, ...(due ? { due } : {}) });
     setTitle('');
     setTime('');
+    setDue('');
   };
 
   return (
@@ -189,6 +243,10 @@ function QuickAdd({ project, onAdd }: { project: Project; onAdd: Props['onAddTas
       <input aria-label={`ชื่องานใน ${project.name}`} placeholder="เพิ่มงาน เช่น ทำการบ้านบทที่ 3" value={title} onChange={(e) => setTitle(e.target.value)} />
       <input type="date" aria-label="วันที่" value={date} onChange={(e) => setDate(e.target.value)} required />
       <input type="time" aria-label="เวลา (ไม่ใส่ก็ได้)" value={time} onChange={(e) => setTime(e.target.value)} />
+      <label className="qa-due">
+        <span>เดดไลน์</span>
+        <input type="date" aria-label="เดดไลน์ (ไม่ใส่ก็ได้)" value={due} min={date} onChange={(e) => setDue(e.target.value)} />
+      </label>
       <button type="submit" className="primary-btn" disabled={!title.trim()}>เพิ่มงาน</button>
     </form>
   );
