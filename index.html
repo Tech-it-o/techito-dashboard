@@ -3,15 +3,32 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Muki ตารางงานสั่งเสียง</title>
+    <title>Techito Dashboard</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@500;600;700&family=Anuphan:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Anton&family=Anuphan:wght@400;500;600&family=Bai+Jamjuree:wght@500;600;700&family=Fredoka:wght@700&family=Mali:wght@700&family=Sriracha&family=Yellowtail&display=swap"
     />
+    <style>
+      /* หน้า loading: แสดงก่อน React และ styles.css โหลดเสร็จ */
+      .boot { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 14px; background: #e6d9ef; color: #241b2e; font: 500 16px system-ui, sans-serif; }
+      .boot img { width: 112px; height: 112px; object-fit: contain; }
+      @media (prefers-color-scheme: dark) {
+        .boot { background: #17121f; color: #f3ecf8; }
+        .boot img { padding: 12px; border-radius: 50%; background: #f3e9f8; box-shadow: 0 0 0 3px #cda6dc; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status">
+        <img src="/images/muki-avatar.png" alt="" width="112" height="112" />
+        กำลังเปิด Techito Dashboard…
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

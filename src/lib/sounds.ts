@@ -33,7 +33,12 @@ function play(notes: Note[]) {
   }
 }
 
-export type Sfx = 'success' | 'error' | 'listen' | 'info';
+export type Sfx = 'success' | 'error' | 'listen' | 'info' | 'click';
+
+/** ค่าปิดเสียงของแอปใน localStorage */
+export const MUTE_KEY = 'voice-planner.muted';
+
+const CLICK_PITCHES = [880, 988, 1175];
 
 export function playSfx(kind: Sfx) {
   switch (kind) {
@@ -50,6 +55,13 @@ export function playSfx(kind: Sfx) {
       ]);
     case 'listen': // ป๊อบ
       return play([{ freq: 600, to: 1200, at: 0, dur: 0.09, vol: 0.15 }]);
+    case 'click': { // ป๊อบสั้น ๆ สุ่มระดับเสียงเล็กน้อย
+      const freq = CLICK_PITCHES[Math.floor(Math.random() * CLICK_PITCHES.length)];
+      return play([
+        { freq, to: freq * 1.35, at: 0, dur: 0.07, vol: 0.1 },
+        { freq: freq * 1.5, at: 0.05, dur: 0.08, vol: 0.06 },
+      ]);
+    }
     case 'info':
       return play([{ freq: 880, at: 0, dur: 0.15, vol: 0.14 }]);
   }
