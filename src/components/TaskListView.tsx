@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { addDays, fromYmd, ymd } from '../lib/parser';
-import { byTime, isOverdue, thaiDate, todayYmd, type Task } from '../lib/tasks';
+import { byImportance, byTime, isOverdue, thaiDate, todayYmd, type Task } from '../lib/tasks';
 import type { Project } from '../lib/projects';
 import { TaskRow } from './TaskRow';
+import { QuickAdd, type NewTask } from './QuickAdd';
+import { Avatar } from './Avatar';
 
 interface Props {
   tasks: Task[];
@@ -11,19 +13,22 @@ interface Props {
   onOpenDay: (date: string) => void;
   onToggleDone: (task: Task, done: boolean) => void;
   onDelete: (task: Task) => void;
+  onTogglePriority: (task: Task) => void;
+  onEditTask: (task: Task, value: NewTask) => void;
+  onAddTask: (task: NewTask) => void;
 }
 
-export function TaskListView({ tasks, projects, flashId, onOpenDay, onToggleDone, onDelete }: Props) {
+export function TaskListView({ tasks, projects, flashId, onOpenDay, onToggleDone, onDelete, onTogglePriority, onAddTask, onEditTask }: Props) {
   const [showDone, setShowDone] = useState(false);
   const today = todayYmd();
   const tomorrow = ymd(addDays(new Date(), 1));
 
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done).sort((a, b) => b.date.localeCompare(a.date) || byTime(a, b));
-  const overdue = open.filter((t) => isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+  const overdue = open.filter((t) => isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byImportance(a, b));
 
   const groups = new Map<string, Task[]>();
-  open.filter((t) => !isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b)).forEach((t) => {
+  open.filter((t) => !isOverdue(t, today)).sort((a, b) => a.date.localeCompare(b.date) || byImportance(a, b)).forEach((t) => {
     const g = groups.get(t.date);
     if (g) g.push(t); else groups.set(t.date, [t]);
   });
@@ -32,7 +37,7 @@ export function TaskListView({ tasks, projects, flashId, onOpenDay, onToggleDone
     date === today ? 'วันนี้' : date === tomorrow ? 'พรุ่งนี้' : thaiDate(fromYmd(date), { weekday: 'long', day: 'numeric', month: 'long' });
   const short = (date: string) => thaiDate(fromYmd(date), { weekday: 'short', day: 'numeric', month: 'short' });
   const row = (t: Task, meta?: string) => (
-    <TaskRow key={t.id} task={t} project={t.projectId ? projects.get(t.projectId) : undefined} meta={meta} flash={t.id === flashId} onToggleDone={onToggleDone} onDelete={onDelete} />
+    <TaskRow key={t.id} task={t} project={t.projectId ? projects.get(t.projectId) : undefined} meta={meta} flash={t.id === flashId} onToggleDone={onToggleDone} onDelete={onDelete} onTogglePriority={onTogglePriority} onEditTask={onEditTask} />
   );
 
   return (
@@ -42,7 +47,9 @@ export function TaskListView({ tasks, projects, flashId, onOpenDay, onToggleDone
         <span className="count">ค้างอยู่ {open.length} งาน</span>
       </div>
 
-      {open.length === 0 && <p className="empty">ไม่มีงานค้าง บอกผู้ช่วยเพื่อเพิ่มงานใหม่ได้เลย</p>}
+      <QuickAdd projects={[...projects.values()]} onAdd={onAddTask} />
+
+      {open.length === 0 && <div className="empty sleepy"><Avatar mood="sleep" /><p>ไม่มีงานค้าง Muki ของีบก่อนนะ เพิ่มงานด้านบนหรือบอกผู้ช่วยได้เลย</p></div>}
 
       {overdue.length > 0 && (
         <div className="group overdue">

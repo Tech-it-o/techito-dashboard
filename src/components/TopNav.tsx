@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AiStatus } from '../lib/assistant';
 import { Avatar } from './Avatar';
+import { useCountUp } from '../hooks/useCountUp';
 
 export type View = 'dashboard' | 'calendar' | 'tasks' | 'projects' | 'settings';
 
@@ -14,7 +15,7 @@ interface Props {
 const AI_LABEL: Record<AiStatus, { title: string; hint: string }> = {
   checking: { title: 'กำลังตรวจผู้ช่วย AI…', hint: '' },
   ready: { title: 'ผู้ช่วย AI พร้อม', hint: 'Claude ตอบคำถามและจัดตารางให้' },
-  'no-key': { title: 'ยังไม่ได้ตั้งค่า AI', hint: 'ใส่ ANTHROPIC_API_KEY แล้วรัน npm run ai ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
+  'no-key': { title: 'ยังไม่ได้ตั้งค่า AI', hint: 'ล็อกอิน Claude Code (รัน claude แล้ว /login) หรือใส่ ANTHROPIC_API_KEY แล้วรัน npm run ai ใหม่ ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
   offline: { title: 'ผู้ช่วย AI ปิดอยู่', hint: 'รัน npm run ai เพื่อเปิด ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
 };
 
@@ -25,6 +26,11 @@ const ITEMS: { id: View; label: string; icon: ReactNode }[] = [
   { id: 'projects', label: 'วิชาและโปรเจกต์', icon: <><path d="M4 19V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" /><path d="M8 13h8M8 16.5h5" /></> },
   { id: 'settings', label: 'ตั้งค่า', icon: <><path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.3 2.3a1.7 1.7 0 0 0 1.1 2.6c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.6c.9 1.5-.8 3.3-2.3 2.3a1.7 1.7 0 0 0-2.6 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1.1c-1.5.9-3.3-.8-2.3-2.3a1.7 1.7 0 0 0-1.1-2.6c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.6c-.9-1.5.8-3.3 2.3-2.3 1 .6 2.3.1 2.6-1.1Z" /><circle cx="12" cy="12" r="3" /></> },
 ];
+
+function OpenBadge({ count }: { count: number }) {
+  const n = useCountUp(count);
+  return <span className="badge" aria-label={`ค้าง ${count} งาน`}>{n}</span>;
+}
 
 export function TopNav({ view, openCount, aiStatus, onView }: Props) {
   const ai = AI_LABEL[aiStatus];
@@ -43,7 +49,7 @@ export function TopNav({ view, openCount, aiStatus, onView }: Props) {
           <button key={item.id} type="button" aria-current={view === item.id ? 'page' : undefined} onClick={() => onView(item.id)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">{item.icon}</svg>
             <span className="nav-label">{item.label}</span>
-            {item.id === 'tasks' && openCount > 0 && <span className="badge" aria-label={`ค้าง ${openCount} งาน`}>{openCount}</span>}
+            {item.id === 'tasks' && openCount > 0 && <OpenBadge count={openCount} />}
           </button>
         ))}
       </div>

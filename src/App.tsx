@@ -3,7 +3,7 @@ import { parse, type Command } from './lib/parser';
 import { describe, findTask, loadTasks, saveTasks, spokenWhen, todayYmd, uid, type Task } from './lib/tasks';
 import { askAssistant, checkAssistant, AssistantError, type AiStatus, type ChatTurn } from './lib/assistant';
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis';
-import { MUTE_KEY, playSfx } from './lib/sounds';
+import { MUKI_VOICE_OFF_KEY, MUTE_KEY, playSfx } from './lib/sounds';
 import { TopNav, type View } from './components/TopNav';
 import { DashboardView } from './components/DashboardView';
 import { WelcomeScreen } from './components/WelcomeScreen';
@@ -19,6 +19,10 @@ import { ProjectsView } from './components/ProjectsView';
 import { SettingsView } from './components/SettingsView';
 import { loadProjects, saveProjects, type Project } from './lib/projects';
 import { AssistantPanel, type ChatMsg } from './components/AssistantPanel';
+import { meowify } from './lib/meow';
+import { useServerSync } from './hooks/useServerSync';
+import { ProjectsContext } from './lib/projectsContext';
+import type { NewTask } from './components/QuickAdd';
 
 const MODE_KEY = 'voice-planner.calmode';
 const VIEW_KEY = 'voice-planner.view';
@@ -38,32 +42,32 @@ function runRules(cmd: Command, tasks: Task[]): RuleResult | null {
   if (cmd.type === 'add') {
     if (!cmd.title) return fail('ไม่ได้ยินชื่องาน ลองอีกครั้ง เช่น “พรุ่งนี้ 10 โมง ประชุมทีม”', 'อุ๊ย ไม่ได้ยินชื่องานเลยค่า ลองพูดใหม่อีกทีน้า');
     const t: Task = { id: uid(), title: cmd.title, date: cmd.date || todayYmd(), start: cmd.start, end: cmd.end, priority: cmd.priority, done: false };
-    return { ok: true, next: [...tasks, t], body: <>เพิ่ม <b>{t.title}</b> {describe(t)} แล้วค่ะ</>,
-      say: `เพิ่ม ${t.title} ${spokenWhen(t)}${t.priority ? ' เป็นงานด่วนนะคะ' : ''} ให้แล้วค่ะ`, focus: { task: t } };
+    return { ok: true, next: [...tasks, t], body: <>เพิ่ม <b>{t.title}</b> {describe(t)} แล้วเมี้ยว</>,
+      say: `เพิ่ม ${t.title} ${spokenWhen(t)}${t.priority ? ' เป็นงานด่วนนะเมี้ยว' : ''} ให้แล้วเมี้ยว`, focus: { task: t } };
   }
 
   const found = findTask(tasks, cmd.title, cmd.type === 'move' ? null : cmd.date);
-  if (!found) return fail(`ไม่พบงานที่ชื่อคล้าย “${cmd.title || '…'}” ลองพูดชื่องานให้ชัดขึ้นนะคะ`,
-    `หางาน${cmd.title ? ` ${cmd.title}` : ''} ไม่เจอค่ะ ลองบอกชื่องานอีกทีนะคะ`);
+  if (!found) return fail(`ไม่พบงานที่ชื่อคล้าย “${cmd.title || '…'}” ลองพูดชื่องานให้ชัดขึ้นนะเมี้ยว`,
+    `หางาน${cmd.title ? ` ${cmd.title}` : ''} ไม่เจอเมี้ยว ลองบอกชื่องานอีกทีนะเมี้ยว`);
 
   if (cmd.type === 'delete') {
-    return { ok: true, next: tasks.filter((x) => x.id !== found.id), body: <>ลบ <b>{found.title}</b> แล้วค่ะ</>,
-      say: `ลบ ${found.title} ให้แล้วค่ะ`, focus: { date: found.date } };
+    return { ok: true, next: tasks.filter((x) => x.id !== found.id), body: <>ลบ <b>{found.title}</b> แล้วเมี้ยว</>,
+      say: `ลบ ${found.title} ให้แล้วเมี้ยว`, focus: { date: found.date } };
   }
   if (cmd.type === 'done') {
     const t = { ...found, done: true };
     return { ok: true, next: tasks.map((x) => (x.id === t.id ? t : x)), body: <>ทำเครื่องหมายเสร็จ: <b>{t.title}</b></>,
-      say: `เก่งมากค่ะ ${t.title} เสร็จแล้ว`, focus: { task: t } };
+      say: `เก่งมากเมี้ยว ${t.title} เสร็จแล้ว`, focus: { task: t } };
   }
   // move
-  if (!cmd.date && cmd.start == null) return fail(`จะเลื่อน “${found.title}” ไปเมื่อไหร่ ลองบอกวันหรือเวลาด้วยนะคะ`,
-    `จะให้เลื่อน ${found.title} ไปวันไหน เวลาเท่าไหร่ดีคะ`);
+  if (!cmd.date && cmd.start == null) return fail(`จะเลื่อน “${found.title}” ไปเมื่อไหร่ ลองบอกวันหรือเวลาด้วยนะเมี้ยว`,
+    `จะให้เลื่อน ${found.title} ไปวันไหน เวลาเท่าไหร่ดีเมี้ยว`);
   const len = found.start != null && found.end != null ? found.end - found.start : null;
   const t = { ...found };
   if (cmd.date) t.date = cmd.date;
   if (cmd.start != null) { t.start = cmd.start; t.end = cmd.end ?? (len != null ? cmd.start + len : null); }
-  return { ok: true, next: tasks.map((x) => (x.id === t.id ? t : x)), body: <>เลื่อน <b>{t.title}</b> ไป {describe(t)} แล้วค่ะ</>,
-    say: `เลื่อน ${t.title} ไป${spokenWhen(t)} ให้แล้วค่ะ`, focus: { task: t } };
+  return { ok: true, next: tasks.map((x) => (x.id === t.id ? t : x)), body: <>เลื่อน <b>{t.title}</b> ไป {describe(t)} แล้วเมี้ยว</>,
+    say: `เลื่อน ${t.title} ไป${spokenWhen(t)} ให้แล้วเมี้ยว`, focus: { task: t } };
 }
 
 export default function App() {
@@ -84,6 +88,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [aiStatus, setAiStatus] = useState<AiStatus>('checking');
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
+  const [voiceOff, setVoiceOff] = useState(() => localStorage.getItem(MUKI_VOICE_OFF_KEY) === '1');
   const { wipe, run: runWipe, cancel: cancelWipe } = usePageTransition();
   const tts = useSpeechSynthesis('th-TH');
   const { speak, cancel } = tts;
@@ -92,18 +97,21 @@ export default function App() {
 
   useEffect(() => { saveTasks(tasks); tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { saveProjects(projects); projectsRef.current = projects; }, [projects]);
+  // ซิงก์กับไฟล์กลางบนเซิร์ฟเวอร์ผู้ช่วย ให้บอท Discord เห็นและแก้งานชุดเดียวกัน
+  useServerSync(tasks, projects, setTasks, setProjects);
   useEffect(() => { checkAssistant().then(setAiStatus); }, []);
 
   const say = useCallback((text: string, tone: ChatMsg['tone']) => {
     if (muted) return;
     playSfx(tone === 'ok' ? 'success' : tone === 'err' ? 'error' : 'info');
-    speak(text, 400); // รอให้เสียง "ติ๊ง" จบก่อนค่อยพูด
-  }, [muted, speak]);
+    if (!voiceOff) speak(text, 400); // รอให้เสียง "ติ๊ง" จบก่อนค่อยพูด
+  }, [muted, voiceOff, speak]);
 
+  // ทุกข้อความที่ Muki พูดลงท้ายด้วย "เมี้ยว" รวมถึงคำตอบจาก AI ที่อาจยังลงท้ายด้วย ค่ะ/ครับ
   const reply = useCallback((msg: Omit<ChatMsg, 'id' | 'role'>, spoken = msg.text) => {
     const id = uid();
-    setMessages((m) => [...m, { id, role: 'assistant', ...msg }]);
-    say(spoken, msg.tone);
+    setMessages((m) => [...m, { id, role: 'assistant', ...msg, text: meowify(msg.text) }]);
+    say(meowify(spoken), msg.tone);
     return id;
   }, [say]);
 
@@ -158,7 +166,7 @@ export default function App() {
   }, [messages, aiStatus, reply, apply, ruleReply, setView]);
 
   const onVoiceError = useCallback((text: string) => {
-    reply({ text, tone: 'err' }, `อุ๊ย ${text.replace(/[“”]/g, '')} นะคะ`);
+    reply({ text, tone: 'err' }, `อุ๊ย ${text.replace(/[“”]/g, '')} นะเมี้ยว`);
   }, [reply]);
 
   const undo = () => {
@@ -167,7 +175,7 @@ export default function App() {
     setProjects(undoStack.projects);
     setUndo(null);
     setFlashId(null);
-    reply({ text: 'ย้อนกลับให้แล้วค่ะ', tone: '' });
+    reply({ text: 'ย้อนกลับให้แล้วเมี้ยว', tone: '' });
   };
 
   const toggleMute = () => {
@@ -175,6 +183,18 @@ export default function App() {
     setMuted(next);
     if (next) cancel();
     try { localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+  };
+
+  const setMukiVoice = (on: boolean) => {
+    setVoiceOff(!on);
+    if (!on) cancel();
+    try { localStorage.setItem(MUKI_VOICE_OFF_KEY, on ? '0' : '1'); } catch { /* ignore */ }
+  };
+
+  /** ปุ่มลำโพงในแผง Muki: เปิด/ปิดเฉพาะเสียงพูด ถ้าปิดทุกเสียงอยู่ กดแล้วเปิดเสียงกลับมาทั้งหมด */
+  const toggleMukiVoice = () => {
+    if (muted) { toggleMute(); setMukiVoice(true); return; }
+    setMukiVoice(voiceOff);
   };
 
   const changeMode = (mode: CalMode) => {
@@ -191,6 +211,12 @@ export default function App() {
   };
   const toggleDone = (t: Task, done: boolean) => edit(tasks.map((x) => (x.id === t.id ? { ...x, done } : x)));
   const remove = (t: Task) => edit(tasks.filter((x) => x.id !== t.id));
+  /** ทำเครื่องหมายงานสำคัญ (ใช้ฟิลด์ priority เดิม ซึ่ง Muki ตั้งให้เมื่อผู้ใช้บอกว่าด่วนหรือสำคัญ) */
+  const togglePriority = (t: Task) =>
+    edit(tasks.map((x) => (x.id === t.id ? { ...x, priority: !x.priority, sample: undefined } : x)));
+  /** แก้งานจากฟอร์มแก้ไข (ช่องเดียวกับตอนเพิ่ม) เลื่อนเวลาเริ่มแล้วเวลาจบเลื่อนตามโดยคงระยะเวลาเดิม */
+  const editTask = (t: Task, v: NewTask) =>
+    edit(tasks.map((x) => (x.id === t.id ? withoutEmpty({ ...x, ...v, end: shiftEnd(x, v.start), sample: undefined }) : x)));
 
   const saveProject = (p: Project | Omit<Project, 'id'>) => {
     if ('id' in p) edit(tasks, projects.map((x) => (x.id === p.id ? p : x)));
@@ -200,8 +226,8 @@ export default function App() {
     tasks.map((t) => (t.projectId === p.id ? { ...t, projectId: undefined } : t)), // งานยังอยู่ แค่ไม่ผูกกับรายการนี้
     projects.filter((x) => x.id !== p.id),
   );
-  const addTask = (t: Pick<Task, 'title' | 'date' | 'start' | 'projectId' | 'due'>) => {
-    const task: Task = { ...t, id: uid(), end: null, priority: false, done: false };
+  const addTask = (t: NewTask) => {
+    const task: Task = withoutEmpty({ ...t, id: uid(), end: null, priority: false, done: false });
     edit([...tasks, task]);
     setFlashId(task.id);
   };
@@ -239,6 +265,7 @@ export default function App() {
   }
 
   return (
+    <ProjectsContext.Provider value={projects}>
     <div className={'poster' + (entered === 'enter' ? ' enter' : '')}>
       <PosterBackdrop />
       <TopNav view={view} openCount={openCount} aiStatus={aiStatus} onView={goTo} />
@@ -256,6 +283,8 @@ export default function App() {
               onView={goTo}
               onToggleDone={toggleDone}
               onDelete={remove}
+              onTogglePriority={togglePriority}
+              onEditTask={editTask}
             />
           ) : (
             <div className="sheet-wrap" key={view}>
@@ -264,7 +293,7 @@ export default function App() {
               <div className="sheet">
                 <CardBoundary>
                   {view === 'settings' ? (
-                    <SettingsView />
+                    <SettingsView muted={muted} onToggleMute={toggleMute} mukiVoice={!voiceOff} onMukiVoice={setMukiVoice} voiceEngine={tts.engine} rvcVoices={tts.rvcVoices} onPreviewVoice={(t) => speak(t)} />
                   ) : view === 'projects' ? (
                     <ProjectsView
                       projects={projects}
@@ -278,6 +307,8 @@ export default function App() {
                       onSetDue={setDue}
                       onToggleDone={toggleDone}
                       onDelete={remove}
+                      onTogglePriority={togglePriority}
+              onEditTask={editTask}
                     />
                   ) : view === 'calendar' ? (
                     <CalendarView
@@ -290,15 +321,20 @@ export default function App() {
                       onSelect={selectDay}
                       onToggleDone={toggleDone}
                       onDelete={remove}
+                      onTogglePriority={togglePriority}
+              onEditTask={editTask}
                     />
                   ) : (
                     <TaskListView
                       tasks={tasks}
+                      onAddTask={addTask}
                       projects={projectMap}
                       flashId={flashId}
                       onOpenDay={openDay}
                       onToggleDone={toggleDone}
                       onDelete={remove}
+                      onTogglePriority={togglePriority}
+              onEditTask={editTask}
                     />
                   )}
                 </CardBoundary>
@@ -331,8 +367,9 @@ export default function App() {
               supported: tts.supported,
               speaking: tts.speaking,
               missingVoice: tts.missingVoice,
-              muted,
-              onToggleMute: toggleMute,
+              muted: muted || voiceOff,
+              sfxMuted: muted,
+              onToggleMute: toggleMukiVoice,
               onListenStart: cancel,
             }}
             onSend={send}
@@ -344,5 +381,22 @@ export default function App() {
       </div>
       {wipe && <PageWipe wipe={wipe} />}
     </div>
+    </ProjectsContext.Provider>
   );
 }
+
+/** ตัดช่องเสริมที่ว่าง (ไม่ผูกวิชา ไม่มีเดดไลน์ ฯลฯ) ออก ให้ข้อมูลที่เก็บสะอาดเหมือนเดิม */
+function withoutEmpty(t: Task): Task {
+  const out = { ...t } as Record<string, unknown>;
+  for (const k of ['sample', 'projectId', 'due', 'category', 'color']) if (out[k] === undefined) delete out[k];
+  return out as unknown as Task;
+}
+
+/** เวลาจบหลังเปลี่ยนเวลาเริ่ม: ไม่มีเวลาเริ่มก็ไม่มีเวลาจบ เดิมมีทั้งคู่ให้เลื่อนตามโดยคงระยะเวลา */
+function shiftEnd(old: Task, start: number | null): number | null {
+  if (start == null) return null;
+  if (old.end == null) return null;
+  if (old.start != null) return Math.min(start + (old.end - old.start), 24 * 60 - 1);
+  return old.end > start ? old.end : null;
+}
+

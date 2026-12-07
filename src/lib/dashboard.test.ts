@@ -73,6 +73,14 @@ describe('collectAlerts', () => {
   it('ไม่นับงานที่ยังไม่ถึงเดดไลน์ว่าค้าง แม้วันที่ลงตารางผ่านไปแล้ว', () => {
     expect(todaySummary([task('a', -3, { due: day(2) }), task('b', -3)]).overdue).toBe(1);
   });
+  it('ที่เลยกำหนดเรียงจากเลยนานสุด รวมโปรเจกต์ วันเดียวกันงานติดดาวขึ้นก่อน', () => {
+    const alerts = collectAlerts(
+      [task('late1', -1), task('late5', -5), task('late3', -3), task('late3star', -3, { priority: true }), task('urgent', 1, { priority: true }), task('proj-open', 10, { projectId: 'proj' })],
+      [project('proj', -4)],
+    );
+    expect(alerts.map((a) => a.id)).toEqual(['late5', 'proj', 'late3star', 'late3', 'late1', 'urgent']);
+    expect(alerts.find((a) => a.id === 'late3star')?.priority).toBe(true);
+  });
   it('ไม่เตือนโปรเจกต์ที่เลยกำหนดแล้วแต่ไม่มีงานค้าง', () => {
     expect(collectAlerts([], [project('old', -3)])).toEqual([]);
   });

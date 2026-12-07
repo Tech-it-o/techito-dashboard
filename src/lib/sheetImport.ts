@@ -1,5 +1,5 @@
 import { ymd } from './parser';
-import { todayYmd, type Task } from './tasks';
+import { todayYmd, type BuiltinCategory, type Task } from './tasks';
 
 /** นำเข้างานจาก Google Sheet ที่แชร์แบบ "ทุกคนที่มีลิงก์ดูได้"
  *  คอลัมน์ที่อ่าน: วันที่, หัวข้อ, ช่วงเวลา, ชื่อโจทย์ (ตามหัวตาราง ถ้าไม่เจอใช้ 4 คอลัมน์แรก) */
@@ -8,6 +8,7 @@ export interface ImportedTask {
   title: string;
   /** YYYY-MM-DD */
   date: string;
+  category?: BuiltinCategory;
 }
 
 /** แปลงลิงก์ชีตเป็นลิงก์ดาวน์โหลด CSV ของแผ่นงานที่เปิดอยู่ (gid) */
@@ -59,11 +60,13 @@ export function parseSheetDate(value: string, today = new Date()): string | null
   return ymd(best);
 }
 
-function periodLabel(period: string) {
-  const p = period.trim();
-  if (p.startsWith('การบ้')) return 'การบ้าน'; // รองรับพิมพ์ผิดในชีต เช่น "การบ้นา"
-  if (p === 'บ่าย') return 'ในคาบ';
-  return p;
+/** ช่วงเวลาในชีต → คำนำหน้าชื่องาน และหมวด */
+function period(raw: string): { label: string; category?: BuiltinCategory } {
+  const p = raw.trim();
+  if (p.startsWith('การบ้')) return { label: 'การบ้าน', category: 'homework' }; // รองรับพิมพ์ผิดในชีต เช่น "การบ้นา"
+  if (p === 'บ่าย' || p === 'เช้า' || p === 'ในคาบ') return { label: 'ในคาบ', category: 'class' };
+  if (/quiz|ควิซ/i.test(p)) return { label: 'Quiz', category: 'quiz' };
+  return { label: p };
 }
 
 export function sheetRowsToTasks(rows: string[][], today = new Date()): ImportedTask[] {
@@ -85,9 +88,9 @@ export function sheetRowsToTasks(rows: string[][], today = new Date()): Imported
     const date = parseSheetDate(r[cDate] ?? '', today);
     if (!date) continue;
     const topic = (r[cTopic] ?? '').trim();
-    const period = periodLabel(r[cPeriod] ?? '');
-    const title = `${period ? `${period}: ` : ''}${name}${topic ? ` (${topic})` : ''}`;
-    out.push({ title, date });
+    const { label, category } = period(r[cPeriod] ?? '');
+    const title = `${label ? `${label}: ` : ''}${name}${topic ? ` (${topic})` : ''}`;
+    out.push({ title, date, ...(category ? { category } : {}) });
   }
   return out;
 }
@@ -104,7 +107,7 @@ export function mergeImported(tasks: Task[], projectId: string, items: ImportedT
     seen.add(key);
     const done = it.date < today;
     if (done) markedDone++;
-    added.push({ id: makeId(), title: it.title, date: it.date, start: null, end: null, priority: false, done, projectId });
+    added.push({ id: makeId(), title: it.title, date: it.date, start: null, end: null, priority: false, done, projectId, ...(it.category ? { category: it.category } : {}) });
   }
   return { next: added.length ? [...tasks, ...added] : tasks, added: added.length, skipped: items.length - added.length, markedDone };
 }

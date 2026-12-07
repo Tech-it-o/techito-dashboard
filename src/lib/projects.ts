@@ -1,5 +1,5 @@
 import { fromYmd } from './parser';
-import { byTime, isOverdue, todayYmd, type Task } from './tasks';
+import { byTime, categoryClass, categoryLabel, isOverdue, todayYmd, type Task, type TaskCategory } from './tasks';
 
 /** วิชาเรียน หรือ โปรเจกต์ที่กำลังทำ — งานแต่ละชิ้นผูกกับรายการเหล่านี้ผ่าน task.projectId */
 export type ProjectKind = 'subject' | 'project';
@@ -19,6 +19,26 @@ export interface Project {
   /** กำหนดส่ง/วันสอบ YYYY-MM-DD ถ้ามี */
   due: string | null;
   note?: string;
+  /** หมวดงานที่ตั้งเองในวิชานี้ เพิ่มจากหมวดพื้นฐาน งานในคาบ / การบ้าน / Quiz */
+  categories?: string[];
+  /** ชื่อและสีของหมวดที่ผู้ใช้ปรับในวิชานี้ คีย์คือค่าหมวดใน task.category (class / homework / quiz หรือชื่อหมวดที่ตั้งเองตอนสร้าง)
+   *  เปลี่ยนชื่อแค่ชื่อที่แสดง ค่าในงานไม่เปลี่ยน งานเดิมจึงไม่ต้องย้าย */
+  categoryStyle?: Record<string, CategoryStyle>;
+}
+
+export interface CategoryStyle {
+  name?: string;
+  color?: ProjectColor;
+}
+
+/** ชื่อหมวดที่แสดงในวิชานี้: ชื่อที่ผู้ใช้ตั้งใหม่ ถ้าไม่มีใช้ชื่อเดิม */
+export const categoryName = (cat: TaskCategory, project?: Project) =>
+  project?.categoryStyle?.[cat]?.name || categoryLabel(cat);
+
+/** class สีของหมวด: สีที่เลือกเองในวิชา (cat-c cc-สี) ถ้าไม่ได้เลือกใช้สีตั้งต้นของหมวด */
+export function categoryClassIn(cat: TaskCategory | null | undefined, project?: Project) {
+  const color = cat ? project?.categoryStyle?.[cat]?.color : undefined;
+  return color ? `cat-c cc-${color}` : categoryClass(cat);
 }
 
 const STORE = 'voice-planner.projects.v1';
@@ -77,4 +97,11 @@ export function dueLabel(date: string) {
   if (n === 1) return 'ครบกำหนดพรุ่งนี้';
   if (n < 0) return `เลยกำหนดมา ${-n} วัน`;
   return `อีก ${n} วัน`;
+}
+
+/** class สีของงานบนปฏิทินและไฮไลต์งานติดดาว: สีหมวด > สีที่ตั้งให้งาน > สีวิชา > (ไม่มีอะไรเลย = เหลือง)
+ *  ใช้กับ .ev / .task / .alert-row / .day-star */
+export function taskColorClass(cat: TaskCategory | null | undefined, color: ProjectColor | undefined, project?: Project) {
+  const pc = color ?? project?.color;
+  return (pc ? ` pc-${pc} has-proj` : '') + (cat ? ` has-cat ${categoryClassIn(cat, project)}` : '');
 }

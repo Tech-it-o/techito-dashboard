@@ -2,11 +2,11 @@ import { fmtTime } from './parser';
 import { todayYmd, type Task } from './tasks';
 import type { Project } from './projects';
 
-/** ผู้ช่วย AI (Claude) ผ่าน tts-server/assistant.py — npm run ai */
+/** ผู้ช่วย AI (Claude) ผ่าน server/assistant.py — npm run ai */
 
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 
-export interface AssistantChange { kind: 'add' | 'update' | 'delete' | 'add_project'; id: string; title: string }
+export interface AssistantChange { kind: 'add' | 'update' | 'delete' | 'add_project' | 'update_project'; id: string; title: string }
 
 export interface AssistantResult { reply: string; tasks: Task[]; projects: Project[]; changes: AssistantChange[] }
 
@@ -53,8 +53,9 @@ export async function askAssistant(message: string, history: ChatTurn[], tasks: 
   }
   const body = (await res.json()) as AssistantResult;
   // เซิร์ฟเวอร์ส่ง null กลับมาในช่องที่ไม่มีค่า — ล้างทิ้งให้ตรงกับชนิด Task / Project
-  body.tasks = body.tasks.map(({ sample, projectId, due, ...t }) => ({
+  body.tasks = body.tasks.map(({ sample, projectId, due, category, ...t }) => ({
     ...t, ...(sample ? { sample } : {}), ...(projectId ? { projectId } : {}), ...(due ? { due } : {}),
+    ...(category ? { category } : {}),
   }));
   body.projects = body.projects.map(({ note, ...p }) => (note ? { ...p, note } : p));
   return body;
