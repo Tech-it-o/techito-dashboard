@@ -10,6 +10,7 @@
     "tts:setup": "cd server && uv sync --python 3.12",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "online": "npm run build && caffeinate -i vite preview --host 127.0.0.1 --port 4173 --strictPort --open=false",
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "test": "vitest",

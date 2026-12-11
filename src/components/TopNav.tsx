@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { AiStatus } from '../lib/assistant';
+import { assistantModel, type AiStatus } from '../lib/assistant';
 import { Avatar } from './Avatar';
 import { useCountUp } from '../hooks/useCountUp';
 
@@ -14,8 +14,8 @@ interface Props {
 
 const AI_LABEL: Record<AiStatus, { title: string; hint: string }> = {
   checking: { title: 'กำลังตรวจผู้ช่วย AI…', hint: '' },
-  ready: { title: 'ผู้ช่วย AI พร้อม', hint: 'Claude ตอบคำถามและจัดตารางให้' },
-  'no-key': { title: 'ยังไม่ได้ตั้งค่า AI', hint: 'ล็อกอิน Claude Code (รัน claude แล้ว /login) หรือใส่ ANTHROPIC_API_KEY แล้วรัน npm run ai ใหม่ ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
+  ready: { title: 'ผู้ช่วย AI พร้อม', hint: 'AI ตอบคำถามและจัดตารางให้' },
+  'no-key': { title: 'ยังไม่ได้ตั้งค่า AI', hint: 'ใส่ GEMINI_API_KEY ใน server/.env แล้วรัน npm run ai ใหม่ ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
   offline: { title: 'ผู้ช่วย AI ปิดอยู่', hint: 'รัน npm run ai เพื่อเปิด ตอนนี้ใช้คำสั่งพื้นฐานแทน' },
 };
 
@@ -33,7 +33,10 @@ function OpenBadge({ count }: { count: number }) {
 }
 
 export function TopNav({ view, openCount, aiStatus, onView }: Props) {
-  const ai = AI_LABEL[aiStatus];
+  const model = assistantModel();
+  const ai = aiStatus === 'ready' && model
+    ? { ...AI_LABEL.ready, hint: `${model} ตอบคำถามและจัดตารางให้` }
+    : AI_LABEL[aiStatus];
   return (
     <nav className="topnav" aria-label="เมนูหลัก">
       <div className="brand">

@@ -271,6 +271,13 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
 @keyframes ring-pulse { 0%, 100% { opacity: .14; } 50% { opacity: .38; } }
 /* ลดการเคลื่อนไหว: เหลือแค่วงแหวนนิ่ง ไม่มีแสงวิ่งค้างกลางวง */
 [data-motion="reduced"] .ring-spark { display: none; }
+/* มือถือ/แท็บเล็ต: แสงวิ่งกับแสงเต้นมี SVG blur ต้องวาดใหม่ทุกเฟรม ทำให้ Safari บน iPhone กระตุก
+   เหลือวงแหวนเรืองแสงนิ่ง และให้ตัวละครลอยเป็นเลเยอร์ของ GPU (วาดครั้งเดียวแล้วแค่เลื่อน) */
+@media (pointer: coarse) {
+  .ring-spark { display: none; }
+  .ring-glow { animation: none; opacity: .26; }
+  .character-float { will-change: transform; }
+}
 
 /* ---------- Avatar ของ Muki ---------- */
 /* กรอบมี 2 แบบ:

@@ -2,7 +2,7 @@ import { fmtTime } from './parser';
 import { todayYmd, type Task } from './tasks';
 import type { Project } from './projects';
 
-/** ผู้ช่วย AI (Claude) ผ่าน server/assistant.py — npm run ai */
+/** ผู้ช่วย AI (Gemini / Claude ตามที่ตั้งใน server/.env) ผ่าน server/assistant.py — npm run ai */
 
 /** ข้อความสำหรับอ่านออกเสียง: คำตอบที่เป็นรายการ ("• " ทีละบรรทัด) ตัดสัญลักษณ์ข้อออก แล้วต่อเป็นประโยคเดียว */
 export function toSpoken(reply: string): string {
@@ -21,11 +21,18 @@ export interface AssistantResult { reply: string; tasks: Task[]; projects: Proje
 
 export type AiStatus = 'checking' | 'ready' | 'no-key' | 'offline';
 
+let modelName = '';
+
+/** ชื่อโมเดลที่เซิร์ฟเวอร์ใช้อยู่ (จาก checkAssistant) เช่น "gemini-3.5-flash-lite" ว่างถ้ายังไม่รู้ */
+export const assistantModel = () => modelName;
+
 export async function checkAssistant(): Promise<AiStatus> {
   try {
     const res = await fetch('/api/assistant/health');
     if (!res.ok) return 'offline';
-    const body = (await res.json()) as { configured?: boolean };
+    const body = (await res.json()) as { configured?: boolean; backend?: string; model?: string };
+    // โหมด cli ไม่รู้ชื่อโมเดลจริง (ได้ "default") จึงเรียกว่า Claude Code
+    modelName = body.backend === 'cli' ? 'Claude Code' : body.model ?? '';
     return body.configured ? 'ready' : 'no-key';
   } catch {
     return 'offline';

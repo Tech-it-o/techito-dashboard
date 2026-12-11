@@ -3,8 +3,8 @@
 ใช้ข้อมูลชุดเดียวกับแอป (ไฟล์กลางของเซิร์ฟเวอร์ผู้ช่วย server/data/state.json) ผ่าน HTTP
 จึงต้องเปิด `npm run ai` ไว้ด้วย
 
-ตอบเฉพาะเจ้าของ (DISCORD_OWNER_ID) เท่านั้น: ผู้ช่วยใช้แพ็กเกจ claude.ai ของเจ้าของผ่าน `claude -p`
-ซึ่งใช้ได้เฉพาะส่วนตัว ห้ามให้คนอื่นสั่งผ่านบอทนี้
+ตอบเฉพาะเจ้าของ (DISCORD_OWNER_ID) เท่านั้น: ผู้ช่วยใช้ API key หรือบัญชี AI ของเจ้าของ (Gemini ตอนนี้
+หรือแพ็กเกจ claude.ai ผ่าน `claude -p` ซึ่งใช้ได้เฉพาะส่วนตัว) ห้ามให้คนอื่นสั่งผ่านบอทนี้
 
 ตั้งค่าใน server/.env (ดู .env.example):
   DISCORD_TOKEN      bot token จาก Discord Developer Portal (ความลับ ห้ามขึ้น git)
