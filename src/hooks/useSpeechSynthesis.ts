@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { voiceEffectParams } from '../lib/preferences';
 
 /**
  * เสียงพูดของผู้ช่วย มี 2 ระบบ:
- *  1. "wayu"    — เซิร์ฟเวอร์ TTS ในเครื่อง (tts-server/, โมเดล wayu-ai/wayu-paxa-tts-edge) ผ่าน /api/tts
+ *  1. "wayu"    — เซิร์ฟเวอร์ TTS ในเครื่อง (server/, โมเดล wayu-ai/wayu-paxa-tts-edge) ผ่าน /api/tts
  *  2. "browser" — speechSynthesis ของเบราว์เซอร์ ใช้เมื่อเซิร์ฟเวอร์ไม่ได้เปิดหรือสังเคราะห์เสียงไม่สำเร็จ
  */
 
 export type Engine = 'wayu' | 'browser' | 'none';
 
-/** เสียงของ Wayu-Paxa-TTS-Edge ที่ใช้ (ดูรายชื่อทั้งหมดใน tts-server/README หรือ GET /api/tts/health) */
+/** เสียงของ Wayu-Paxa-TTS-Edge ที่ใช้ (ดูรายชื่อทั้งหมดใน server/README หรือ GET /api/tts/health) */
 export const WAYU_VOICE = 'f_young_warm';
 export const WAYU_SPEED = 0.8;
 
 /** โทนเสียงของเบราว์เซอร์ — ค่าเริ่มต้น (pitch 0–2, rate 0.1–10) */
 export const VOICE_STYLE = { pitch: 1, rate: 1 };
+
+/** ค่าตัวเปลี่ยนเสียงที่ส่งไปกับ /api/tts ตามเสียงที่เลือก */
+function effectBody(fx: ReturnType<typeof voiceEffectParams>, rvcVoices: string[]) {
+  if (fx.rvc) return rvcVoices.length ? { rvc: rvcVoices[0], rvc_pitch: 0 } : {};
+  return { pitch: fx.pitch, formant: fx.formant };
+}
 
 const browserSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -33,6 +40,7 @@ export function useSpeechSynthesis(lang = 'th-TH') {
   const [voice, setVoice] = useState<SpeechSynthesisVoice | null>(null);
   const [voicesLoaded, setVoicesLoaded] = useState(false);
   const [serverReady, setServerReady] = useState(false);
+  const [rvcVoices, setRvcVoices] = useState<string[]>([]);
   const timer = useRef<number | undefined>(undefined);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -42,7 +50,7 @@ export function useSpeechSynthesis(lang = 'th-TH') {
     const ctrl = new AbortController();
     fetch('/api/tts/health', { signal: ctrl.signal })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => setServerReady(!!j?.ok))
+      .then((j) => { setServerReady(!!j?.ok); setRvcVoices(Array.isArray(j?.rvcVoices) ? j.rvcVoices : []); })
       .catch(() => setServerReady(false));
     return () => ctrl.abort();
   }, []);
@@ -79,7 +87,7 @@ export function useSpeechSynthesis(lang = 'th-TH') {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang;
     if (voice) u.voice = voice;
-    u.pitch = VOICE_STYLE.pitch;
+    u.pitch = Math.min(2, VOICE_STYLE.pitch * voiceEffectParams().browserPitch);
     u.rate = VOICE_STYLE.rate;
     u.onstart = () => setSpeaking(true);
     u.onend = () => setSpeaking(false);
@@ -100,7 +108,9 @@ export function useSpeechSynthesis(lang = 'th-TH') {
     fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, voice: WAYU_VOICE, speed: WAYU_SPEED }),
+      // อ่านเสียงที่เลือกในหน้าตั้งค่าทุกครั้ง เปลี่ยนแล้วมีผลกับประโยคถัดไปทันที
+      // เลือก RVC แต่เซิร์ฟเวอร์ไม่มีโมเดล: ใช้เสียงปกติแทน
+      body: JSON.stringify({ text, voice: WAYU_VOICE, speed: WAYU_SPEED, ...effectBody(voiceEffectParams(), rvcVoices) }),
       signal: ctrl.signal,
     })
       .then((r) => {
@@ -123,7 +133,7 @@ export function useSpeechSynthesis(lang = 'th-TH') {
         console.warn('Wayu TTS failed, falling back to browser voice', e);
         speakBrowser(text, 0);
       });
-  }, [serverReady, speakBrowser, stopAll]);
+  }, [serverReady, rvcVoices, speakBrowser, stopAll]);
 
   const cancel = useCallback(() => {
     stopAll();
@@ -138,6 +148,8 @@ export function useSpeechSynthesis(lang = 'th-TH') {
     speaking,
     speak,
     cancel,
+    /** โมเดล RVC ที่เซิร์ฟเวอร์ TTS มีให้ใช้ (ชื่อโฟลเดอร์ใน server/voices/) */
+    rvcVoices,
     /** ใช้เสียงเบราว์เซอร์อยู่ แต่เครื่องไม่มีเสียงภาษาไทย */
     missingVoice: engine === 'browser' && voicesLoaded && !voice,
   };

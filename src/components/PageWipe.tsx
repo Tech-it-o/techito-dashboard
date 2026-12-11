@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react';
 import type { Wipe } from '../hooks/usePageTransition';
-import { Avatar } from './Avatar';
 
 export function PageWipe({ wipe }: { wipe: Wipe }) {
   const style = { '--x': `${wipe.x}px`, '--y': `${wipe.y}px` } as CSSProperties;
@@ -9,7 +8,7 @@ export function PageWipe({ wipe }: { wipe: Wipe }) {
       <i className="disc-a" />
       <i className="disc-b" />
       <div className="wipe-label">
-        <Avatar size="lg" />
+        <span className="wipe-logo" />
         <span>{wipe.label}</span>
       </div>
     </div>

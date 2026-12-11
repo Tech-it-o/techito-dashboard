@@ -8,7 +8,7 @@ interface Props {
   summary: TodaySummary;
   /** เข้าหน้าแดชบอร์ด */
   onEnter: () => void;
-  /** ข้ามไปหน้าล่าสุดที่เปิดไว้ */
+  /** ข้ามไปหน้าล่าสุดที่เปิดไว้ (กด Esc) */
   onSkip: () => void;
 }
 
@@ -22,7 +22,6 @@ export function WelcomeScreen({ summary, onEnter, onSkip }: Props) {
   return (
     <main className="welcome-screen">
       <PosterBackdrop />
-      <button type="button" className="skip" onClick={onSkip}>ข้าม</button>
 
       <div className="welcome-copy">
         <span className="poster-script" aria-hidden="true">Welcome</span>

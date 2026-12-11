@@ -1,0 +1,24 @@
+# HTTPS มาจาก Tailscale (tailscale-serve.json) Caddy จึงฟังแค่ http ภายใน
+{
+	auto_https off
+	admin off
+}
+
+:80 {
+	encode gzip
+
+	handle /api/assistant* {
+		reverse_proxy assistant:8766
+	}
+
+	# ไม่มีเซิร์ฟเวอร์เสียง (TTS) บน VPS: หน้าเว็บจะใช้เสียงของเบราว์เซอร์แทนเอง
+	handle /api/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,4 +1,5 @@
 import type { Task } from '../lib/tasks';
+import type { NewTask } from './QuickAdd';
 import type { Project } from '../lib/projects';
 import { collectAlerts, greetingFor, summaryLine, todaySummary } from '../lib/dashboard';
 import type { ChatMsg } from './AssistantPanel';
@@ -18,9 +19,11 @@ interface Props {
   onView: (view: View) => void;
   onToggleDone: (task: Task, done: boolean) => void;
   onDelete: (task: Task) => void;
+  onTogglePriority: (task: Task) => void;
+  onEditTask: (task: Task, value: NewTask) => void;
 }
 
-export function DashboardView({ tasks, projects, projectMap, flashId, messages, onOpenDay, onView, onToggleDone, onDelete }: Props) {
+export function DashboardView({ tasks, projects, projectMap, flashId, messages, onOpenDay, onView, onToggleDone, onDelete, onTogglePriority, onEditTask }: Props) {
   const summary = todaySummary(tasks);
   const alerts = collectAlerts(tasks, projects);
   const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
@@ -35,15 +38,15 @@ export function DashboardView({ tasks, projects, projectMap, flashId, messages, 
       <span className="poster-script hero-script" aria-hidden="true">today</span>
       <FlipClock />
 
-      <TodayTasksCard summary={summary} projects={projectMap} flashId={flashId} onOpenDay={onOpenDay} onToggleDone={onToggleDone} onDelete={onDelete} />
+      <TodayTasksCard summary={summary} projects={projectMap} flashId={flashId} onOpenDay={onOpenDay} onToggleDone={onToggleDone} onDelete={onDelete} onTogglePriority={onTogglePriority} onEditTask={onEditTask} />
       <CompetitionsCard />
-      <AlertsCard alerts={alerts} onOpenDay={onOpenDay} onView={onView} />
+      <AlertsCard alerts={alerts} projects={projectMap} onOpenDay={onOpenDay} onView={onView} />
       <ProjectsSummaryCard projects={projects} tasks={tasks} onView={onView} />
 
       <CharacterLayer variant="stage" />
 
       <div className="muki-bubble">
-        <Avatar size="sm" mood={lastReply?.tone === 'err' ? 'sad' : 'idle'} />
+        <Avatar size="sm" mood={lastReply?.tone === 'err' ? 'sad' : !lastReply && summary.total === 0 ? 'sleep' : 'idle'} />
         <p>{bubble}</p>
       </div>
       <ProgressRingCard summary={summary} />

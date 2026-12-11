@@ -2,3 +2,17 @@ node_modules
 dist
 *.log
 .DS_Store
+
+# โมเดลเสียงและโมเดลพื้นฐานของ RVC: ไฟล์ใหญ่ และโมเดลเสียงบางตัวไม่มีสิทธิ์เผยแพร่ ห้ามขึ้น git
+server/models/
+server/voices/
+
+# ข้อมูลงานกลาง (ข้อมูลส่วนตัว) และความลับของบอท Discord
+server/data/
+server/.env
+
+# deploy: ความลับและข้อมูลบน VPS
+deploy/.env
+deploy/data/
+deploy/ts-state/
+graphify-out/

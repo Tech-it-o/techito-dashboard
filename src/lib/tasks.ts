@@ -1,3 +1,4 @@
+import type { ProjectColor } from './projects';
 import { addDays, fmtTime, fromYmd, ymd } from './parser';
 
 export interface Task {
@@ -14,7 +15,55 @@ export interface Task {
   projectId?: string;
   /** เดดไลน์ (วันกำหนดส่ง) YYYY-MM-DD ถ้ามี ต่างจาก date ซึ่งเป็นวันที่ลงตาราง */
   due?: string;
+  /** หมวดของงานในวิชา: หมวดพื้นฐาน (class / homework / quiz) หรือชื่อหมวดที่ตั้งเองในวิชา (Project.categories) */
+  category?: TaskCategory;
+  /** สีไฮไลต์ที่ตั้งให้งานเอง (ใช้กับงานที่ไม่มีหมวด) */
+  color?: ProjectColor;
 }
+
+/** หมวดพื้นฐานที่ทุกวิชามี */
+export type BuiltinCategory = 'class' | 'homework' | 'quiz';
+/** หมวดพื้นฐาน หรือชื่อหมวดที่ผู้ใช้ตั้งเองในวิชานั้น */
+export type TaskCategory = BuiltinCategory | (string & {});
+export const TASK_CATEGORIES: BuiltinCategory[] = ['class', 'homework', 'quiz'];
+export const CATEGORY_LABEL: Record<BuiltinCategory, string> = { class: 'งานในคาบ', homework: 'การบ้าน', quiz: 'Quiz' };
+
+export const isBuiltinCategory = (c: string): c is BuiltinCategory => (TASK_CATEGORIES as string[]).includes(c);
+/** ชื่อที่แสดงของหมวด: หมวดพื้นฐานใช้ชื่อไทย หมวดที่ตั้งเองใช้ชื่อตามที่ตั้ง */
+export const categoryLabel = (c: TaskCategory) => (isBuiltinCategory(c) ? CATEGORY_LABEL[c] : c);
+/** class สำหรับสีของหมวด: หมวดที่ตั้งเองใช้สีกลางร่วมกัน */
+export const categoryClass = (c: TaskCategory | null | undefined) => (c ? (isBuiltinCategory(c) ? `cat-${c}` : 'cat-custom') : 'cat-other');
+/** หมวดที่เลือกได้ในวิชา: หมวดพื้นฐานตามด้วยหมวดที่ตั้งเอง (ไม่ซ้ำ) */
+export const categoriesFor = (custom: string[] = []): TaskCategory[] =>
+  [...TASK_CATEGORIES, ...custom.filter((c, i) => c && !isBuiltinCategory(c) && custom.indexOf(c) === i)];
+
+/** คำนำหน้าชื่องานที่บอกหมวด เช่น "การบ้าน: ex00e3" จากการนำเข้าชีตรุ่นก่อนที่ยังไม่มี category */
+const CATEGORY_PREFIX = /^(ในคาบ|งานในคาบ|การบ้าน|quiz|ควิซ)\s*:\s*/i;
+const PREFIX_CATEGORY: Record<string, TaskCategory> = { 'ในคาบ': 'class', 'งานในคาบ': 'class', 'การบ้าน': 'homework', quiz: 'quiz', 'ควิซ': 'quiz' };
+
+export function taskCategory(t: Pick<Task, 'category' | 'title'>): TaskCategory | null {
+  if (t.category) return t.category;
+  const m = t.title.match(CATEGORY_PREFIX);
+  return m ? PREFIX_CATEGORY[m[1].toLowerCase()] ?? null : null;
+}
+
+/** แบ่งงานเป็นหมวดตามลำดับ งานในคาบ, การบ้าน, Quiz, หมวดที่ตั้งเอง (ตามลำดับใน custom แล้วตามที่เจอ)
+ *  แล้วตามด้วยงานที่ไม่ระบุหมวด (null)
+ *  ถ้าไม่มีงานไหนระบุหมวดเลย คืนกลุ่มเดียวที่หมวดเป็น undefined (ไม่ต้องแสดงหัวข้อหมวด) */
+export function groupByCategory(list: Task[], custom: string[] = []): [TaskCategory | null | undefined, Task[]][] {
+  if (list.every((t) => !taskCategory(t))) return [[undefined, list]];
+  const order: (TaskCategory | null)[] = categoriesFor(custom);
+  for (const t of list) {
+    const c = taskCategory(t);
+    if (c && !order.includes(c)) order.push(c); // หมวดที่ไม่อยู่ในรายการ (เช่น ลบหมวดออกจากวิชาแล้ว) ยังแสดงอยู่
+  }
+  order.push(null);
+  const groups: [TaskCategory | null, Task[]][] = order.map((c) => [c, list.filter((t) => taskCategory(t) === c)]);
+  return groups.filter(([, items]) => items.length > 0);
+}
+
+/** ชื่องานโดยตัดคำนำหน้าหมวดออก ใช้เมื่อแสดงอยู่ใต้หัวข้อหมวดแล้ว */
+export const titleWithoutCategory = (title: string) => title.replace(CATEGORY_PREFIX, '');
 
 const STORE = 'voice-planner.tasks.v1';
 
@@ -84,6 +133,10 @@ export const isOverdue = (t: Pick<Task, 'done' | 'date' | 'due'>, today: string)
 /** เรียงงานในวันเดียวกัน: งานทั้งวันก่อน แล้วตามเวลาเริ่ม แล้วตามชื่อ */
 export const byTime = (a: Task, b: Task) =>
   (a.start ?? -1) - (b.start ?? -1) || a.title.localeCompare(b.title, 'th');
+
+/** เรียงงานในวันเดียวกัน โดยให้งานสำคัญ (ติดดาว) ที่ยังไม่เสร็จขึ้นก่อน แล้วค่อยตามเวลา */
+export const byImportance = (a: Task, b: Task) =>
+  Number(b.priority && !b.done) - Number(a.priority && !a.done) || byTime(a, b);
 
 export function timeRange(t: Pick<Task, 'start' | 'end'>) {
   return t.start != null ? fmtTime(t.start) + (t.end != null ? '–' + fmtTime(t.end) : '') : 'ทั้งวัน';

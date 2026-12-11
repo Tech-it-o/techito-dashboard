@@ -34,8 +34,12 @@ const RULE_SUGGESTIONS = [
 interface Voice {
   supported: boolean;
   speaking: boolean;
+  /** Muki ไม่พูด (ปิดเสียงพูด หรือปิดทุกเสียง) */
   muted: boolean;
+  /** ปิดทุกเสียง รวมเสียงเอฟเฟกต์ */
+  sfxMuted: boolean;
   missingVoice: boolean;
+  /** เปิด/ปิดเสียงพูดของ Muki */
   onToggleMute: () => void;
   /** หยุดผู้ช่วยพูดก่อนเปิดไมค์ ไม่ให้ไมค์ได้ยินเสียงตัวเอง */
   onListenStart: () => void;
@@ -57,17 +61,17 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
   const [typed, setTyped] = useState('');
   const send = useCallback((text: string) => { if (!busy) onSend(text); }, [busy, onSend]);
   const { supported, listening, interim, toggle } = useSpeechRecognition({ onFinal: send, onError });
-  const { onListenStart, muted } = voice;
+  const { onListenStart, sfxMuted } = voice;
   const scroller = useRef<HTMLDivElement>(null);
   const ai = aiStatus === 'ready';
 
   const toggleMic = useCallback(() => {
     if (!listening) {
       onListenStart();
-      if (!muted) playSfx('listen');
+      if (!sfxMuted) playSfx('listen');
     }
     toggle();
-  }, [listening, muted, onListenStart, toggle]);
+  }, [listening, sfxMuted, onListenStart, toggle]);
 
   // กด Space เพื่อเริ่ม/หยุดฟัง (เมื่อไม่ได้โฟกัสช่องพิมพ์หรือปุ่ม)
   useEffect(() => {
@@ -121,8 +125,8 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
           onClick={voice.onToggleMute}
           disabled={!voice.supported}
           aria-pressed={voice.muted}
-          aria-label={voice.muted ? 'เปิดเสียงผู้ช่วย' : 'ปิดเสียงผู้ช่วย'}
-          title={voice.supported ? (voice.muted ? 'เปิดเสียงผู้ช่วย' : 'ปิดเสียงผู้ช่วย') : 'เบราว์เซอร์นี้อ่านออกเสียงไม่ได้'}
+          aria-label={voice.muted ? 'เปิดเสียงพูดของ Muki' : 'ปิดเสียงพูดของ Muki'}
+          title={voice.supported ? (voice.muted ? 'เปิดเสียงพูดของ Muki' : 'ปิดเสียงพูดของ Muki') : 'เบราว์เซอร์นี้อ่านออกเสียงไม่ได้'}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M11 5 6 9H3v6h3l5 4z" />
@@ -137,10 +141,10 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
         {messages.length === 0 && (
           <div className="chat-welcome">
             <div className="line">
-              <Avatar size="sm" />
+              <Avatar size="sm" frame="circle" live={false} />
               <p>
-                สวัสดีค่ะ หนูชื่อ Muki (มุกิ){' '}
-                {ai ? 'ถามเรื่องตารางหรือให้ช่วยลงงานได้เลยนะคะ' : 'บอกงานที่อยากให้จด แล้วหนูจะลงตารางให้ค่ะ'}
+                สวัสดีเมี้ยว หนูชื่อ Muki (มุกิ){' '}
+                {ai ? 'ถามเรื่องตารางหรือให้ช่วยลงงานได้เลยนะเมี้ยว' : 'บอกงานที่อยากให้จด แล้วหนูจะลงตารางให้เมี้ยว'}
               </p>
             </div>
             <div className="suggest">
@@ -152,7 +156,7 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.role}`} data-tone={m.tone || undefined}>
-            {m.role === 'assistant' && <Avatar size="sm" />}
+            {m.role === 'assistant' && <Avatar size="sm" frame="circle" live={false} />}
             <div className="bubble">{m.cmd ? <Highlight cmd={m.cmd} /> : m.body ?? m.text}</div>
             {m.id === undoId && (
               <button type="button" className="undo" onClick={onUndo}>ย้อนกลับการเปลี่ยนแปลงนี้</button>
@@ -162,7 +166,7 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
         {interim && <div className="msg user interim"><div className="bubble">{interim}</div></div>}
         {busy && (
           <div className="msg assistant typing" aria-label="ผู้ช่วยกำลังคิด">
-            <Avatar size="sm" />
+            <Avatar size="sm" frame="circle" live={false} />
             <div className="bubble"><i /><i /><i /></div>
           </div>
         )}

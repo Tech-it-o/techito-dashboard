@@ -1,0 +1,11 @@
+node_modules/
+dist/
+server/data/
+server/models/
+server/voices/
+server/.env
+server/.venv/
+samples/
+graphify-out/
+*.lock
+package-lock.json

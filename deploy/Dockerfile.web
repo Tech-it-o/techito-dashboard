@@ -1,0 +1,11 @@
+# หน้าเว็บ: build ด้วย Vite แล้วเสิร์ฟด้วย Caddy ซึ่งส่งต่อ /api/assistant ไปที่เซิร์ฟเวอร์ผู้ช่วย
+FROM node:22-slim AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /src/dist /srv

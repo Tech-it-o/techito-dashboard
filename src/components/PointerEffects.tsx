@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { MUTE_KEY, playSfx } from '../lib/sounds';
-import { getClickEffect, type ClickEffect } from '../lib/preferences';
+import { isMuted, ownSfxJustPlayed, playSfx } from '../lib/sounds';
+import { getClickEffect, getCursorTrail, PREFS_EVENT, type ClickEffect } from '../lib/preferences';
+import { motionReduced } from '../lib/motion';
+import { BURST_EVENT, type BurstDetail } from '../lib/celebrate';
 
 interface Particle {
   x: number;
@@ -16,7 +18,7 @@ interface Particle {
 }
 
 /** ชิ้นส่วนของเอฟเฟกต์ตอนคลิก: เริ่มช้ากว่ากันได้ตาม delay */
-type FxKind = 'stamp' | 'ring' | 'star' | 'ray' | 'mini';
+type FxKind = 'stamp' | 'ring' | 'star' | 'ray' | 'mini' | 'heart';
 interface Fx {
   kind: FxKind;
   x: number;
@@ -62,6 +64,14 @@ function drawStar(ctx: CanvasRenderingContext2D, r: number) {
   ctx.quadraticCurveTo(0, 0, 0, r);
   ctx.quadraticCurveTo(0, 0, -r, 0);
   ctx.quadraticCurveTo(0, 0, 0, -r);
+  ctx.fill();
+}
+
+function drawHeart(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(0, r * 0.9);
+  ctx.bezierCurveTo(-r * 1.3, 0, -r * 0.9, -r * 1.1, 0, -r * 0.45);
+  ctx.bezierCurveTo(r * 0.9, -r * 1.1, r * 1.3, 0, 0, r * 0.9);
   ctx.fill();
 }
 
@@ -111,13 +121,17 @@ function drawFx(ctx: CanvasRenderingContext2D, f: Fx, t: number) {
       ctx.translate(f.x, f.y);
       drawStar(ctx, f.size * Math.sin(t * Math.PI));
       break;
+    case 'heart': {
+      // ลอยขึ้นพร้อมส่ายไปมา ขยายเด้งตอนเกิด
+      const pop = t < 0.2 ? (t / 0.2) * 1.2 : 1.2 - (t - 0.2) * 0.3;
+      ctx.translate(f.x + Math.sin(t * Math.PI * 2 + f.angle) * 6, f.y - eased * 46);
+      ctx.rotate(Math.sin(t * Math.PI * 2 + f.angle) * 0.25);
+      drawHeart(ctx, f.size * pop);
+      break;
+    }
   }
   ctx.restore();
 }
-
-const isMuted = () => {
-  try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
-};
 
 /** รอยอุ้งเท้าตามเมาส์ เอฟเฟกต์ตอนคลิก (เลือกได้ในหน้าตั้งค่า) และเสียงคลิก: ชั้น canvas ไม่รับการคลิก */
 export function PointerEffects() {
@@ -128,7 +142,6 @@ export function PointerEffects() {
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const dark = window.matchMedia('(prefers-color-scheme: dark)');
     const particles: Particle[] = [];
     const effects: Fx[] = [];
@@ -215,7 +228,12 @@ export function PointerEffects() {
       effects.push({ ...f, age: 0 });
     };
 
-    const clickEffect = (kind: ClickEffect, x: number, y: number) => {
+    // อ่านค่าอุ้งเท้าตามเมาส์ครั้งเดียว แล้วอัปเดตเมื่อหน้าตั้งค่าเปลี่ยน (pointermove ถี่เกินกว่าจะอ่าน localStorage ทุกครั้ง)
+    let trailOn = false;
+    const readPrefs = () => { trailOn = getCursorTrail() && !motionReduced(); };
+    readPrefs();
+
+    const clickEffect = (kind: Exclude<ClickEffect, 'none'>, x: number, y: number) => {
       const [c0, c1, c2] = palette();
       if (kind === 'stamp') {
         addFx({ kind: 'stamp', x, y, delay: 0, life: 0.9, color: c0, angle: rand(-0.35, 0.35), size: STAMP_SIZE });
@@ -232,19 +250,62 @@ export function PointerEffects() {
       startLoop();
     };
 
+    /** เอฟเฟกต์ฉลองจาก celebrate(): อุ้งเท้ากระเด็น ประกายดาวเล็ก หรือดาวใหญ่ */
+    const onBurst = (e: Event) => {
+      if (motionReduced()) return;
+      const { kind, x, y } = (e as CustomEvent<BurstDetail>).detail;
+      const [c0, c1, c2] = palette();
+      if (kind === 'paws') {
+        for (let i = 0; i < 5; i++) {
+          if (particles.length >= MAX_PARTICLES) particles.shift();
+          const a = -Math.PI / 2 + (i - 2) * 0.55 + rand(-0.15, 0.15);
+          const v = rand(120, 170);
+          particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, age: 0, life: rand(0.55, 0.8), size: rand(6, 9), rot: rand(-0.6, 0.6), spin: rand(-2, 2), color: pickColor() });
+        }
+      } else if (kind === 'hearts') {
+        const pinks = ['#ff7ec8', '#ff9ad6', '#f25ae8'];
+        for (let i = 0; i < 3; i++) {
+          addFx({ kind: 'heart', x: x + (i - 1) * 16 + rand(-4, 4), y: y - 6 + rand(-4, 4), delay: i * 0.09, life: 0.95, color: pinks[i], angle: rand(0, Math.PI * 2), size: rand(6, 8.5) });
+        }
+      } else if (kind === 'sparkle') {
+        for (let i = 0; i < 6; i++) {
+          addFx({ kind: 'ray', x, y, delay: 0, life: 0.4, color: c0, angle: (i / 6) * Math.PI * 2 - Math.PI / 2, size: 10 });
+        }
+        for (let i = 0; i < 3; i++) {
+          addFx({ kind: 'mini', x: x + rand(-22, 22), y: y + rand(-22, 18), delay: rand(0.05, 0.15), life: 0.45, color: [c0, c1, c2][i], angle: 0, size: rand(4, 6) });
+        }
+      } else {
+        addFx({ kind: 'ring', x, y, delay: 0, life: 0.8, color: c1, angle: 0, size: 70 });
+        addFx({ kind: 'ring', x, y, delay: 0.15, life: 0.8, color: c0, angle: 0, size: 100 });
+        for (let i = 0; i < 12; i++) {
+          addFx({ kind: 'ray', x, y, delay: 0.05, life: 0.6, color: i % 2 ? c1 : c0, angle: (i / 12) * Math.PI * 2, size: i % 2 ? 22 : 36 });
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = rand(0, Math.PI * 2);
+          const d = rand(60, 110);
+          addFx({ kind: 'mini', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, delay: rand(0.1, 0.5), life: 0.6, color: [c0, c1, c2][i % 3], angle: 0, size: rand(6, 11) });
+        }
+      }
+      startLoop();
+    };
+
     // ใช้ click (ไม่ใช่ pointerdown) เพื่อให้ Safari ยอมเล่นเสียง และฟังที่ window เพื่อให้ปุ่มปิดเสียงมีผลก่อน
     const onClick = (e: MouseEvent) => {
       if (e.detail === 0) return; // กดด้วยคีย์บอร์ด
+      // ปุ่มที่มีเสียงและเอฟเฟกต์ของตัวเอง (ติ๊กงาน ติดดาว) ไม่ต้องซ้อนเสียงคลิก
+      if ((e.target as Element | null)?.closest?.('[data-own-fx]')) return;
       const onMic = (e.target as Element | null)?.closest?.('.mic');
-      if (!onMic && !isMuted()) playSfx('click');
-      if (reduced.matches) return;
+      if (!onMic && !isMuted() && !ownSfxJustPlayed()) playSfx('click');
       const { clientX: x, clientY: y } = e;
       // รอให้ตัวเลือกในหน้าตั้งค่าบันทึกค่าก่อน (label จะติ๊ก radio หลัง click event นี้จบ) จะได้เห็นแบบที่เพิ่งเลือกทันที
-      window.setTimeout(() => clickEffect(getClickEffect(), x, y), 0);
+      window.setTimeout(() => {
+        const kind = getClickEffect();
+        if (kind !== 'none' && !motionReduced()) clickEffect(kind, x, y);
+      }, 0);
     };
 
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || reduced.matches) return;
+      if (e.pointerType !== 'mouse' || !trailOn) return;
       if (lastX == null) { lastX = e.clientX; lastY = e.clientY; return; }
       travelled += Math.hypot(e.clientX - lastX, e.clientY - lastY);
       lastX = e.clientX;
@@ -259,7 +320,14 @@ export function PointerEffects() {
     window.addEventListener('resize', resize);
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('click', onClick);
+    window.addEventListener(BURST_EVENT, onBurst);
+    window.addEventListener(PREFS_EVENT, readPrefs);
+    const systemMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    systemMotion.addEventListener('change', readPrefs);
     return () => {
+      window.removeEventListener(PREFS_EVENT, readPrefs);
+      systemMotion.removeEventListener('change', readPrefs);
+      window.removeEventListener(BURST_EVENT, onBurst);
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('click', onClick);

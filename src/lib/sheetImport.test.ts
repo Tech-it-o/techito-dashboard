@@ -47,9 +47,9 @@ describe('sheetRowsToTasks', () => {
   ];
   it('ตั้งชื่องานจากช่วงเวลา ชื่อโจทย์ และหัวข้อ และข้ามแถวที่ยังไม่มีโจทย์', () => {
     expect(sheetRowsToTasks(rows, NOV_10)).toEqual([
-      { title: 'ในคาบ: ds00_reverse2 (STL Usage)', date: '2026-11-02' },
-      { title: 'การบ้าน: ex00e3 (STL Usage)', date: '2026-11-02' },
-      { title: 'การบ้าน: da67_m2_bst_parity_score (ซ้อม Midterm)', date: '2026-11-19' },
+      { title: 'ในคาบ: ds00_reverse2 (STL Usage)', date: '2026-11-02', category: 'class' },
+      { title: 'การบ้าน: ex00e3 (STL Usage)', date: '2026-11-02', category: 'homework' },
+      { title: 'การบ้าน: da67_m2_bst_parity_score (ซ้อม Midterm)', date: '2026-11-19', category: 'homework' },
       { title: 'da66_f2_grid_loop (ซ้อม Final)', date: '2026-12-01' },
     ]);
   });

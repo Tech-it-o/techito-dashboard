@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isMuted, playSfx } from '../lib/sounds';
+import { motionReduced } from '../lib/motion';
 
 /** ต้องตรงกับ --wipe-cover + ความหน่วงของชั้นที่สอง และ --wipe-reveal ใน styles.css */
 const COVER_MS = 520;
@@ -43,14 +45,17 @@ export function usePageTransition() {
   }, [clearTimers]);
 
   const run = useCallback((label: string, swap: () => void) => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = motionReduced();
     // กดซ้ำระหว่างม่านทำงาน หรือผู้ใช้ปิด animation: เปลี่ยนหน้าทันที
     if (reduced || active.current) { cancel(); swap(); return; }
 
     active.current = true;
+    const sound = !isMuted();
+    if (sound) playSfx('wipe');
     setWipe({ ...origin.current, phase: 'cover', label });
     timers.current.push(window.setTimeout(() => {
       swap();
+      if (sound && !isMuted()) playSfx('reveal');
       setWipe((w) => (w ? { ...w, phase: 'reveal' } : w));
       timers.current.push(window.setTimeout(cancel, REVEAL_MS));
     }, COVER_MS));
