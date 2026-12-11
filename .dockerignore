@@ -1,0 +1,16 @@
+# ไม่ส่งไฟล์เหล่านี้เข้า image: ความลับ ข้อมูลส่วนตัว โมเดลใหญ่ และไฟล์ที่ build ใหม่ได้
+.git
+node_modules
+dist
+graphify-out
+samples
+legacy
+server/.venv
+server/models
+server/voices
+server/data
+server/.env
+deploy/.env
+deploy/data
+deploy/ts-state
+**/__pycache__

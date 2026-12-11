@@ -4,8 +4,12 @@ The browser owns the task list (localStorage). Each request sends the current ta
 chat so far; Claude answers in Thai and may add / update / delete tasks. The changes run here
 against a copy of the list, and the response returns the reply plus the new list.
 
-Two backends (ASSISTANT_BACKEND=api|cli, default: api when a key is set, else cli):
+Three backends (ASSISTANT_BACKEND=api|openai|cli; default: api when an Anthropic key is set,
+else openai when an OpenAI-compatible key is set, else cli):
 - api: Anthropic API tool-use loop. Needs ANTHROPIC_API_KEY (or ANTHROPIC_AUTH_TOKEN).
+- openai: any OpenAI-compatible chat completions API (Gemini, OpenAI, OpenRouter, Groq, Ollama).
+       Needs OPENAI_API_KEY + OPENAI_BASE_URL, or just GEMINI_API_KEY (uses Google's
+       OpenAI-compatible endpoint and gemini-3.5-flash-lite unless ASSISTANT_MODEL is set).
 - cli: Claude Code in print mode (`claude -p`), signed in with the user's own claude.ai plan
        (e.g. Pro). For personal use on this machine only: Anthropic does not allow offering
        claude.ai login to other people's apps. Claude replies once with JSON (reply + actions);
@@ -30,18 +34,40 @@ from pathlib import Path
 from typing import Any, Literal
 
 import anthropic
+import openai
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 import gcal  # ซิงก์ Google Calendar
 
+def _load_env(path: Path) -> None:
+    """อ่าน KEY=VALUE จาก server/.env (ไม่ทับค่าที่ตั้งไว้ใน environment แล้ว)"""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        if value.strip():
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env(Path(__file__).parent / ".env")
+
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+OPENAI_KEY = os.environ.get("OPENAI_API_KEY") or os.environ.get("GEMINI_API_KEY")
+OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL") or (GEMINI_BASE_URL if not os.environ.get("OPENAI_API_KEY") else None)
+
 MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5")
+OPENAI_MODEL = os.environ.get("ASSISTANT_MODEL") or ("gemini-3.5-flash-lite" if OPENAI_BASE_URL == GEMINI_BASE_URL else "gpt-5-mini")
 EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")  # chat: keep replies quick
 MAX_TOOL_ROUNDS = 8
 CLI_TIMEOUT = 120  # วินาที ต่อหนึ่งข้อความ (claude -p)
 
 app = FastAPI(title="voice-planner assistant")
 client = anthropic.Anthropic(timeout=90.0) if (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")) else None
+oai_client = openai.OpenAI(api_key=OPENAI_KEY, base_url=OPENAI_BASE_URL, timeout=90.0, max_retries=2) if OPENAI_KEY else None
 
 THAI_DAYS = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"]
 
@@ -70,9 +96,15 @@ SYSTEM = """คุณคือ "Muki" (อ่านว่า มุกิ) ผ�
 
 สไตล์คำตอบ:
 - ถ้าต้องพูดชื่อตัวเอง ให้เขียนว่า "มุกิ" เพื่อให้เสียงอ่านถูก
-- คำตอบจะถูกอ่านออกเสียง จึงตอบสั้น เป็นกันเอง 1-3 ประโยค
-- มุกิเป็นแมว: ลงท้ายประโยคด้วย "เมี้ยว" หรือ "นะเมี้ยว" แทน "ค่ะ/คะ/นะคะ" เสมอ เช่น "เพิ่มให้แล้วเมี้ยว"
-- ไม่ใช้ markdown ไม่ใช้หัวข้อหรือตัวหนา ถ้าต้องไล่รายการ ให้พูดเป็นประโยคต่อกัน
+- คำตอบจะแสดงในแชทและถูกอ่านออกเสียง จึงตอบสั้น เป็นกันเอง
+- ตอบคำถามง่าย ๆ หรือยืนยันว่าทำแล้ว: 1-3 ประโยค ไม่ต้องทำเป็นข้อ
+- ถ้าต้องไล่หลายอย่าง (งานหลายชิ้น หลายวัน หลายขั้นตอน ตั้งแต่ 2 อย่างขึ้นไป): ขึ้นต้นด้วยประโยคสั้น 1 บรรทัด แล้วขึ้นบรรทัดใหม่ทีละข้อ ขึ้นต้นข้อด้วย "• " เช่น
+  พรุ่งนี้มีสองงานเมี้ยว
+  • บ่ายสามโมง อ่านหนังสือฟิสิกส์
+  • หนึ่งทุ่ม การบ้าน Data&Algorithm ส่งวันศุกร์
+- ไม่เกินประมาณ 6 ข้อ ถ้ามีมากกว่านั้นให้เลือกที่สำคัญหรือใกล้ที่สุด แล้วบอกว่ายังมีอีกกี่งาน
+- มุกิเป็นแมว: ลงท้ายประโยคด้วย "เมี้ยว" หรือ "นะเมี้ยว" แทน "ค่ะ/คะ/นะคะ" เสมอ เช่น "เพิ่มให้แล้วเมี้ยว" ในรายการไม่ต้องใส่ทุกข้อ
+- ไม่ใช้ markdown อื่น (ไม่มีหัวข้อ # ตัวหนา ** หรือตาราง) ใช้ได้แค่บรรทัดใหม่กับ "• "
 - อ่านเวลาเป็นแบบพูด เช่น "บ่ายสามโมง" หรือ "15 นาฬิกา" ไม่ต้องเขียน "15:00 น."
 """
 
@@ -453,9 +485,11 @@ def _has_key() -> bool:
 
 def _backend() -> str:
     choice = os.environ.get("ASSISTANT_BACKEND", "").lower()
-    if choice in ("api", "cli"):
+    if choice in ("api", "openai", "cli"):
         return choice
-    return "api" if _has_key() else "cli"
+    if _has_key():
+        return "api"
+    return "openai" if OPENAI_KEY else "cli"
 
 
 def _claude_bin() -> str | None:
@@ -485,29 +519,17 @@ def _cli_logged_in() -> bool:
 
 
 def _configured() -> bool:
-    return _has_key() if _backend() == "api" else _cli_logged_in()
-
-
-# ---------- endpoints ----------
-@app.get("/api/assistant/health")
-def health() -> dict:
     backend = _backend()
-    return {"ok": True, "configured": _configured(), "backend": backend, "model": MODEL if backend == "api" else os.environ.get("ASSISTANT_MODEL", "default")}
+    if backend == "api":
+        return _has_key()
+    if backend == "openai":
+        return bool(OPENAI_KEY)
+    return _cli_logged_in()
 
 
-@app.post("/api/assistant")
-def chat(req: AssistantRequest) -> AssistantResponse:
-    if not _configured():
-        raise HTTPException(503, "ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY" if _backend() == "api" else "ยังไม่ได้ล็อกอิน Claude Code (รัน claude แล้ว /login)")
-    if _backend() == "cli":
-        return chat_cli(req)
-
+def _context(req: AssistantRequest, tasks: list[Task], projects: list[Project]) -> str:
     today = date.fromisoformat(req.today)
-    tasks = [t.model_copy() for t in req.tasks]
-    projects = [p.model_copy() for p in req.projects]
-    changes: list[Change] = []
-
-    context = (
+    return (
         f"วันนี้: วัน{THAI_DAYS[today.weekday()]}ที่ {today.isoformat()}"
         + (f" เวลา {req.now}" if req.now else "")
         + "\nวิชาและโปรเจกต์ (JSON):\n"
@@ -516,6 +538,33 @@ def chat(req: AssistantRequest) -> AssistantResponse:
         + json.dumps([_task_view(t) for t in sorted(tasks, key=lambda t: (t.date, t.start or -1))], ensure_ascii=False)
         + ("\n\n" + TEXT_STYLE if req.channel == "text" else "")
     )
+
+
+# ---------- endpoints ----------
+@app.get("/api/assistant/health")
+def health() -> dict:
+    backend = _backend()
+    model = {"api": MODEL, "openai": OPENAI_MODEL}.get(backend) or os.environ.get("ASSISTANT_MODEL", "default")
+    return {"ok": True, "configured": _configured(), "backend": backend, "model": model}
+
+
+@app.post("/api/assistant")
+def chat(req: AssistantRequest) -> AssistantResponse:
+    if not _configured():
+        raise HTTPException(503, {
+            "api": "ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY",
+            "openai": "ยังไม่ได้ตั้งค่า GEMINI_API_KEY หรือ OPENAI_API_KEY",
+        }.get(_backend(), "ยังไม่ได้ล็อกอิน Claude Code (รัน claude แล้ว /login)"))
+    if _backend() == "cli":
+        return chat_cli(req)
+    if _backend() == "openai":
+        return chat_openai(req)
+
+    tasks = [t.model_copy() for t in req.tasks]
+    projects = [p.model_copy() for p in req.projects]
+    changes: list[Change] = []
+
+    context = _context(req, tasks, projects)
     messages: list[dict[str, Any]] = [{"role": t.role, "content": t.text} for t in req.history if t.text.strip()]
     while messages and messages[0]["role"] != "user":
         messages.pop(0)
@@ -566,6 +615,60 @@ def chat(req: AssistantRequest) -> AssistantResponse:
 
     return AssistantResponse(reply="งานนี้ซับซ้อนเกินไป ลองแบ่งเป็นคำสั่งสั้น ๆ นะเมี้ยว", tasks=tasks, projects=projects, changes=changes)
 
+
+
+# ---------- openai backend: OpenAI-compatible API (Gemini, OpenAI, OpenRouter, Groq, Ollama) ----------
+OPENAI_TOOLS = [
+    {"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}}
+    for t in TOOLS
+]
+
+
+def chat_openai(req: AssistantRequest) -> AssistantResponse:
+    assert oai_client is not None
+    tasks = [t.model_copy() for t in req.tasks]
+    projects = [p.model_copy() for p in req.projects]
+    changes: list[Change] = []
+
+    messages: list[dict[str, Any]] = [{"role": t.role, "content": t.text} for t in req.history if t.text.strip()]
+    while messages and messages[0]["role"] != "user":
+        messages.pop(0)
+    messages.insert(0, {"role": "system", "content": SYSTEM})
+    messages.append({"role": "user", "content": _context(req, tasks, projects) + "\n\n" + req.message})
+
+    try:
+        for _ in range(MAX_TOOL_ROUNDS):
+            response = oai_client.chat.completions.create(
+                model=OPENAI_MODEL, messages=messages, tools=OPENAI_TOOLS, max_tokens=4000,
+            )
+            msg = response.choices[0].message
+            if not msg.tool_calls:
+                reply = (msg.content or "").strip()
+                return AssistantResponse(reply=reply or "เรียบร้อยเมี้ยว", tasks=tasks, projects=projects, changes=changes)
+
+            # ส่งข้อความของโมเดลกลับไปทั้งก้อน (Gemini ต้องได้ thought signature ใน tool_calls คืน)
+            messages.append(msg.model_dump(exclude_none=True))
+            for tc in msg.tool_calls:
+                try:
+                    args = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(args, dict):
+                        raise ToolError("arguments ต้องเป็น JSON object")
+                    out = run_tool(tc.function.name, args, tasks, projects, changes)
+                except (ToolError, json.JSONDecodeError) as e:
+                    out = f"Error: {e}"
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": out})
+    except openai.AuthenticationError as e:
+        raise HTTPException(401, "API key ไม่ถูกต้อง ตรวจ GEMINI_API_KEY / OPENAI_API_KEY") from e
+    except openai.RateLimitError as e:
+        raise HTTPException(429, "ใช้ AI ครบโควตาหรือเรียกถี่เกินไป รอสักครู่แล้วลองใหม่") from e
+    except openai.APIStatusError as e:
+        if e.status_code == 400 and "API key" in str(e):
+            raise HTTPException(401, "API key ไม่ถูกต้อง ตรวจ GEMINI_API_KEY / OPENAI_API_KEY") from e
+        raise HTTPException(502, f"AI ตอบกลับผิดพลาด ({e.status_code})") from e
+    except openai.APIConnectionError as e:
+        raise HTTPException(502, "เชื่อมต่อ AI ไม่ได้ ตรวจอินเทอร์เน็ต") from e
+
+    return AssistantResponse(reply="งานนี้ซับซ้อนเกินไป ลองแบ่งเป็นคำสั่งสั้น ๆ นะเมี้ยว", tasks=tasks, projects=projects, changes=changes)
 
 
 # ---------- cli backend: claude -p (สมาชิก claude.ai เช่น Pro) ----------

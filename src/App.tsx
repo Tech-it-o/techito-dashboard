@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { parse, type Command } from './lib/parser';
 import { describe, findTask, loadTasks, saveTasks, spokenWhen, todayYmd, uid, type Task } from './lib/tasks';
-import { askAssistant, checkAssistant, AssistantError, type AiStatus, type ChatTurn } from './lib/assistant';
+import { askAssistant, checkAssistant, toSpoken, AssistantError, type AiStatus, type ChatTurn } from './lib/assistant';
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis';
 import { MUKI_VOICE_OFF_KEY, MUTE_KEY, playSfx } from './lib/sounds';
 import { TopNav, type View } from './components/TopNav';
@@ -146,7 +146,7 @@ export default function App() {
     try {
       const res = await askAssistant(clean, history, before, projectsRef.current);
       const changed = res.changes.length > 0;
-      const id = reply({ text: res.reply, tone: changed ? 'ok' : '' });
+      const id = reply({ text: res.reply, tone: changed ? 'ok' : '' }, toSpoken(res.reply));
       if (changed) {
         const projectsBefore = projectsRef.current;
         const lastKept = [...res.changes].reverse().find((c) => c.kind === 'add' || c.kind === 'update');

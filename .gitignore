@@ -10,3 +10,9 @@ server/voices/
 # ข้อมูลงานกลาง (ข้อมูลส่วนตัว) และความลับของบอท Discord
 server/data/
 server/.env
+
+# deploy: ความลับและข้อมูลบน VPS
+deploy/.env
+deploy/data/
+deploy/ts-state/
+graphify-out/

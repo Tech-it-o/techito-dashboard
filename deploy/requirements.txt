@@ -1,0 +1,8 @@
+# เฉพาะที่ assistant.py, gcal.py และ discord_bot.py ใช้ (ไม่รวม TTS/RVC ที่หนักและต้องใช้โมเดลในเครื่อง)
+fastapi>=0.115
+uvicorn>=0.32
+anthropic>=1.0
+openai>=1.60
+discord-py>=2.4
+google-api-python-client>=2.100
+google-auth-oauthlib>=1.2

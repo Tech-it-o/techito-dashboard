@@ -1,0 +1,27 @@
+# เซิร์ฟเวอร์ผู้ช่วย Muki (assistant.py) และบอท Discord ใช้ image เดียวกัน
+FROM python:3.12-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates tzdata \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY deploy/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
+
+# ไม่รันด้วย root
+RUN useradd -m -u 1000 muki
+USER muki
+WORKDIR /app/server
+
+# Claude Code สำหรับโหมด cli (claude -p) ใช้ CLAUDE_CODE_OAUTH_TOKEN จาก `claude setup-token`
+ARG CLAUDE_CODE_VERSION=2.1.333
+RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION}
+
+ENV PATH=/home/muki/.local/bin:$PATH \
+    TZ=Asia/Bangkok \
+    PYTHONUNBUFFERED=1
+
+COPY --chown=muki server/assistant.py server/gcal.py server/discord_bot.py ./
+
+EXPOSE 8766
+CMD ["uvicorn", "assistant:app", "--host", "0.0.0.0", "--port", "8766"]

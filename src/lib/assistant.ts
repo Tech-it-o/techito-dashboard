@@ -4,6 +4,15 @@ import type { Project } from './projects';
 
 /** ผู้ช่วย AI (Claude) ผ่าน server/assistant.py — npm run ai */
 
+/** ข้อความสำหรับอ่านออกเสียง: คำตอบที่เป็นรายการ ("• " ทีละบรรทัด) ตัดสัญลักษณ์ข้อออก แล้วต่อเป็นประโยคเดียว */
+export function toSpoken(reply: string): string {
+  return reply
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[•\-*]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
 export interface ChatTurn { role: 'user' | 'assistant'; text: string }
 
 export interface AssistantChange { kind: 'add' | 'update' | 'delete' | 'add_project' | 'update_project'; id: string; title: string }
