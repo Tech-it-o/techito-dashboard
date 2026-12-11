@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { Task } from '../lib/tasks';
 import type { Project } from '../lib/projects';
-import { hasLocalChanges, loadSyncBase, mergeById, saveSyncBase, type ServerState, type SyncBase } from '../lib/sync';
+import { hasLocalChanges, loadSyncBase, localTasksToMerge, mergeById, saveSyncBase, type ServerState, type SyncBase } from '../lib/sync';
 
 const URL = '/api/assistant/state';
 const PUSH_DELAY_MS = 600;
@@ -55,8 +55,9 @@ export function useServerSync(
     try {
       const server = await fetchState();
       if (!server) return;
-      const { tasks: localTasks, projects: localProjects } = latest.current;
       const b = base.current;
+      const localProjects = latest.current.projects;
+      const localTasks = localTasksToMerge(b, server.version, latest.current.tasks);
 
       if (!hasLocalChanges(b, localTasks, localProjects)) {
         // ฝั่งแอปไม่ได้แก้อะไร: รับของเซิร์ฟเวอร์ถ้ามีเวอร์ชันใหม่

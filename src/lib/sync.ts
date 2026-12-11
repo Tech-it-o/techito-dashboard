@@ -45,6 +45,13 @@ export function mergeById<T extends { id: string }>(server: T[], local: T[], bas
   return out;
 }
 
+/** งานฝั่งแอปที่จะรวมขึ้นเซิร์ฟเวอร์: ถ้าเบราว์เซอร์นี้ยังไม่เคยซิงก์ (base เป็น null) และเซิร์ฟเวอร์มีข้อมูลแล้ว
+ *  ให้ทิ้งงานตัวอย่างที่ยังไม่ถูกแตะ (sample: true) ไม่งั้นทุกเบราว์เซอร์ใหม่จะเพิ่มงานตัวอย่างชุดใหม่เข้าไปในข้อมูลจริง
+ *  (งานตัวอย่างที่ผู้ใช้แก้แล้วจะไม่มี sample อีก จึงยังถูกส่งขึ้นไปตามปกติ) */
+export function localTasksToMerge(base: SyncBase | null, serverVersion: number, tasks: Task[]): Task[] {
+  return base === null && serverVersion > 0 ? tasks.filter((t) => !t.sample) : tasks;
+}
+
 export function hasLocalChanges(base: SyncBase | null, tasks: Task[], projects: Project[]) {
   return !base || !same(base.tasks, tasks) || !same(base.projects, projects);
 }

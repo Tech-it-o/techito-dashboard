@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mergeById } from './sync';
+import { localTasksToMerge, mergeById } from './sync';
+import type { Task } from './tasks';
 
 const t = (id: string, title: string) => ({ id, title });
 
@@ -26,5 +27,23 @@ describe('mergeById', () => {
 
   it('with no previous base, adds everything local on top of the server', () => {
     expect(mergeById([t('a', 'A')], [t('a', 'A local'), t('z', 'Z')], [])).toEqual([t('a', 'A local'), t('z', 'Z')]);
+  });
+});
+
+describe('localTasksToMerge', () => {
+  const task = (id: string, sample?: boolean): Task =>
+    ({ id, title: id, date: '2026-12-11', start: null, end: null, priority: false, done: false, ...(sample ? { sample } : {}) });
+  const local = [task('s1', true), task('s2', true), task('mine')];
+
+  it('drops untouched sample tasks when a new browser joins a server that has data', () => {
+    expect(localTasksToMerge(null, 5, local)).toEqual([task('mine')]);
+  });
+
+  it('keeps sample tasks on a brand new server (first install)', () => {
+    expect(localTasksToMerge(null, 0, local)).toEqual(local);
+  });
+
+  it('keeps everything once this browser has synced before', () => {
+    expect(localTasksToMerge({ version: 5, tasks: [], projects: [] }, 6, local)).toEqual(local);
   });
 });

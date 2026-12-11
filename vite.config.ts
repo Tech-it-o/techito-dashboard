@@ -12,6 +12,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: true,
+    // ให้เปิดผ่านชื่อ Tailscale ได้ (https://<เครื่อง>.<tailnet>.ts.net) ใช้กับ vite preview ด้วย (npm run online)
+    allowedHosts: ['.ts.net'],
     // โฟลเดอร์ server/ มี .venv/โมเดลเสียงใหญ่หลาย GB และ data/state.json ที่ถูกเขียนบ่อย หน้าเว็บไม่ได้ใช้ไฟล์ในนั้น
     // ไม่ต้องเฝ้าดู ไม่งั้นตัวเฝ้าไฟล์กินซีพียูสูงเมื่อเปิดทิ้งไว้นาน
     watch: { ignored: ['**/server/**'] },
