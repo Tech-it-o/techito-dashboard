@@ -1,212 +1,245 @@
 # Techito Dashboard
 
-Personal schedule dashboard by Techito Tamani. The built-in AI assistant is called **Muki**.
+แดชบอร์ดจัดตารางชีวิตส่วนตัวของ Techito Tamani มีผู้ช่วย AI ชื่อ **Muki** ที่สั่งงานด้วยภาษาไทยได้ทั้งพิมพ์และพูด
 
-React + TypeScript + Vite app for managing a weekly schedule with Thai voice commands.
+- จัดงานรายวัน/รายสัปดาห์ ดูในปฏิทินเดือนหรือสัปดาห์
+- แยกงานตามวิชาและโปรเจกต์ พร้อมความคืบหน้า วันสอบ และเดดไลน์
+- คุยกับ Muki ให้เพิ่ม ย้าย ปิด หรือลบงานให้ เช่น "การบ้านฟิสิกส์บทที่ 3 ส่งวันพฤหัส"
+- Muki พูดตอบด้วยเสียงไทย (Wayu TTS) และแปลงเสียงด้วยโมเดล RVC ได้
+- ใช้ผ่าน Discord ได้ ส่งสรุปงานตอนเช้าและเตือนงานที่ต้องส่งพรุ่งนี้
+- ซิงก์สองทางกับ Google Calendar และดึงงานจาก Google Sheet ได้
 
-## Develop
+สร้างด้วย React 19 + TypeScript + Vite ส่วนเซิร์ฟเวอร์เป็น Python (FastAPI) ในโฟลเดอร์ `server/`
+
+---
+
+## เริ่มต้นใช้งาน
+
+ต้องมี Node.js และ [uv](https://docs.astral.sh/uv/) (`brew install uv`)
 
 ```bash
 npm install
-npm run dev        # dev server with hot reload → http://localhost:5173
-npm test           # Vitest in watch mode (npm run test:run for a single run)
+```
+
+```bash
+npm run tts:setup
+```
+
+`tts:setup` สร้าง Python 3.12 venv ใน `server/` และลงไลบรารีทั้งหมด (มี PyTorch จึงโหลดนาน ทำครั้งเดียว)
+
+```bash
+cp server/.env.example server/.env
+```
+
+ใส่ค่าใน `server/.env` (ดู [ผู้ช่วย AI](#ผู้ช่วย-ai-muki)) แล้วเปิดแต่ละตัวในเทอร์มินัลแยกกัน:
+
+| คำสั่ง | ทำอะไร | พอร์ต |
+|---|---|---|
+| `npm run dev` | หน้าเว็บ (hot reload) | 5173 |
+| `npm run ai` | เซิร์ฟเวอร์ผู้ช่วย AI + ที่เก็บงานกลาง | 8766 |
+| `npm run tts` | เซิร์ฟเวอร์เสียง Wayu/RVC (ไม่บังคับ) | 8765 |
+| `npm run bot` | บอท Discord (ไม่บังคับ ต้องเปิด `npm run ai` ด้วย) | – |
+
+Vite ส่ง `/api/assistant` ไปที่ 8766 และ `/api` อื่น ๆ ไปที่ 8765 ให้เอง
+
+> สั่งด้วยเสียงใช้ Web Speech API ของเบราว์เซอร์ ใช้ได้บน Chrome หรือ Edge และต้องเปิดผ่าน `localhost` หรือ HTTPS เท่านั้น
+
+### เปิดแต่หน้าเว็บก็ใช้ได้
+
+ถ้าไม่ได้เปิด `npm run ai` แอปยังทำงานได้ปกติ ข้อมูลเก็บใน localStorage ของเบราว์เซอร์ และแชตจะใช้ตัวแยกคำสั่งภาษาไทยที่มีในแอปแทน (แถบด้านข้างจะบอกสถานะ) ถ้าไม่ได้เปิด `npm run tts` ก็จะใช้เสียงของเบราว์เซอร์แทน
+
+### คำสั่งสำหรับพัฒนา
+
+```bash
+npm test           # Vitest แบบ watch (npm run test:run รันรอบเดียว)
 npm run lint       # ESLint
 npm run typecheck  # TypeScript
-npm run build      # production build → dist/
-npm run preview    # serve the production build
+npm run build      # build จริง → dist/
+npm run preview    # เปิดดูไฟล์ใน dist/
 ```
 
-Voice input uses the browser Web Speech API — use Chrome or Edge. It works on `localhost` or HTTPS only.
+---
 
-## Subjects and projects
+## การใช้งานหลัก
 
-The **วิชาและโปรเจกต์** page gives an overview of the subjects you're taking and the projects you
-plan to do. Each one has a colour, an optional exam or due date, and its own tasks, so you can see
-progress (done / total), what's next, what's overdue and how many days are left. Tasks linked to a
-subject or project show its colour in the calendar and task lists. Deleting a subject or project
-keeps its tasks; they just become unlinked. With the AI assistant running you can also say things
-like "เพิ่มวิชาฟิสิกส์ สอบ 15 ธันวาคม" or "การบ้านฟิสิกส์บทที่ 3 ส่งวันพฤหัส".
+### วิชาและโปรเจกต์
 
-## Important tasks
+หน้า **วิชาและโปรเจกต์** แสดงวิชาที่เรียนและโปรเจกต์ที่ทำ แต่ละอันมีสี วันสอบหรือวันส่ง (ไม่บังคับ) และงานของตัวเอง จึงเห็นความคืบหน้า (เสร็จ/ทั้งหมด) งานถัดไป งานที่เลยกำหนด และจำนวนวันที่เหลือ งานที่ผูกกับวิชาจะแสดงสีของวิชานั้นในปฏิทินและรายการงาน ลบวิชาแล้วงานยังอยู่ แค่ไม่ผูกกับวิชาแล้ว
 
-The star on each task marks it as important (the existing `priority` field, which Muki also sets
-when you say "ด่วน" or "สำคัญ"). Important open tasks are highlighted in every list and in the calendar, and sit at the top of each day.
+สั่ง Muki ได้ เช่น "เพิ่มวิชาฟิสิกส์ สอบ 15 ธันวาคม"
 
-## Deadlines
+### งานสำคัญ
 
-A task has a `date` (the day it is scheduled) and an optional `due` (deadline). Set it from the
-subject page (**+ เดดไลน์** on each task, or when adding a task) or ask Muki. Tasks with a deadline
-count as overdue only after the deadline, and show in the alerts card from three days before.
-Inside a subject, tasks are grouped by day and, within a day, by category: งานในคาบ, การบ้าน and Quiz
-(`category`, set when adding a task, from the sheet's `ช่วงเวลา`, or by Muki). Finished past days are folded away.
-The dashboard's **Task วันนี้** card shows the same categories as folding sections; the open ones are remembered.
+กดดาวที่งานเพื่อทำเป็นงานสำคัญ (ฟิลด์ `priority`; Muki ตั้งให้เองเมื่อพูดว่า "ด่วน" หรือ "สำคัญ") งานสำคัญที่ยังไม่เสร็จจะถูกไฮไลต์ทุกที่ และอยู่บนสุดของแต่ละวัน
 
-## Import from Google Sheet
+### เดดไลน์และหมวดงาน
 
-Open a subject or project and paste a Google Sheet link under **นำเข้างานจาก Google Sheet**. The
-sheet must be shared as "anyone with the link can view". Columns read: `วันที่` (e.g. `2 Nov`),
-`หัวข้อ`, `ช่วงเวลา`, `ชื่อโจทย์`. New problems dated before today are imported as done. The link is
-remembered, so **ดึงข้อมูลล่าสุด** adds only new rows; existing tasks and their done state are kept.
+- งานมี `date` (วันที่ลงไว้ทำ) และ `due` (เดดไลน์ ไม่บังคับ) ตั้งได้จากปุ่ม **+ เดดไลน์** ในหน้าวิชา ตอนเพิ่มงาน หรือสั่ง Muki
+- งานที่มีเดดไลน์นับว่าเลยกำหนดเมื่อพ้นเดดไลน์แล้วเท่านั้น และขึ้นในการ์ดแจ้งเตือนตั้งแต่ 3 วันก่อนส่ง
+- ในหน้าวิชา งานถูกจัดตามวัน แล้วแยกตามหมวด (`category`): **งานในคาบ**, **การบ้าน**, **Quiz** วันที่ผ่านไปแล้วและเสร็จหมดจะพับเก็บไว้
+- การ์ด **Task วันนี้** ในหน้าแรกแยกหมวดเหมือนกัน และจำว่าเปิดหมวดไหนไว้
 
-## AI assistant (Claude)
+### นำเข้างานจาก Google Sheet
 
-The chat panel on the right talks to **Claude** (`claude-opus-5-5`) through a small local server,
-`server/assistant.py`. Claude sees your current tasks and can add, move, finish and delete
-them, or answer questions like "what's free on Friday?". The browser still owns the data
-(localStorage); the server only applies Claude's tool calls to the list you send and returns it.
+เปิดวิชาหรือโปรเจกต์ แล้ววางลิงก์ Google Sheet ที่ **นำเข้างานจาก Google Sheet**
 
-Two ways to sign Claude in — the server picks the API when a key is set, otherwise Claude Code
-(force one with `ASSISTANT_BACKEND=api` or `cli`):
+- Sheet ต้องแชร์แบบ "ทุกคนที่มีลิงก์ดูได้"
+- คอลัมน์ที่อ่าน: `วันที่` (เช่น `2 Nov`), `หัวข้อ`, `ช่วงเวลา` (ใช้เป็นหมวดงาน), `ชื่อโจทย์`
+- โจทย์ที่ลงวันก่อนวันนี้จะถูกนำเข้าเป็นงานที่เสร็จแล้ว
+- แอปจำลิงก์ไว้ กด **ดึงข้อมูลล่าสุด** จะเพิ่มเฉพาะแถวใหม่ งานเดิมและสถานะเสร็จไม่เปลี่ยน
 
-- **Claude plan (Pro/Max), no API key:** the server runs Claude Code in print mode
-  (`claude -p`) with your own claude.ai login. Sign in once with `claude` → `/login`. Claude
-  replies once per message with JSON (a reply plus add/update/delete actions); Claude Code's
-  built-in tools (files, shell, web, MCP) are all turned off and it runs in an empty temp folder.
-  Messages count toward your plan's usage limits and take about 5–9 s. This is for **personal
-  use on your own machine** — Anthropic doesn't allow offering claude.ai login in apps for other
-  people; use an API key for that.
-- **API key:** `export ANTHROPIC_API_KEY=sk-ant-...` (https://platform.claude.com → API keys);
-  a full tool-use loop on `ASSISTANT_MODEL` (default `claude-opus-5-5`). Each message is a paid
-  API call.
+### Google Calendar
+
+ซิงก์สองทางกับปฏิทินหลักของบัญชี Google (ทำงานในเซิร์ฟเวอร์ `npm run ai`) ตั้งค่าครั้งแรกประมาณ 10 นาที ดูขั้นตอนใน [server/GOOGLE_CALENDAR.md](server/GOOGLE_CALENDAR.md)
 
 ```bash
-npm run tts:setup                     # once — also installs the anthropic SDK
-npm run ai                            # assistant server on http://127.0.0.1:8766 (keep it running)
-npm run dev                           # Vite proxies /api/assistant → 8766
+npm run gcal-login        # ล็อกอิน Google (เปิดเบราว์เซอร์)
+npm run gcal-disconnect   # เลิกเชื่อม
 ```
 
-Without a login or key (or with `npm run ai` not running) the app falls back to the built-in Thai
-command parser, and the sidebar says so. Optional: `ASSISTANT_MODEL` (CLI: passed to `--model`,
-default is Claude Code's), `ASSISTANT_EFFORT` (API default `low`; CLI only when set).
+---
 
-## Discord bot
+## ผู้ช่วย AI (Muki)
 
-`server/discord_bot.py` lets you talk to Muki from Discord and get a morning summary and a
-deadline reminder by DM. It answers **only your own Discord account** (`DISCORD_OWNER_ID`): the
-assistant may be running on your personal claude.ai plan, which must not be shared.
+แชตด้านขวาคุยกับ AI ผ่าน `server/assistant.py` AI เห็นงานปัจจุบันทั้งหมด จึงเพิ่ม ย้าย ปิด ลบงาน หรือตอบคำถามอย่าง "ศุกร์นี้ว่างช่วงไหน" ได้
 
-The bot and the web app share one task list: the assistant server keeps it in
-`server/data/state.json` (git-ignored), and the app syncs with it (`src/hooks/useServerSync.ts`:
-pushes edits within ~0.6 s, pulls every 5 s and on window focus, and merges by id when both sides
-changed — `src/lib/sync.ts`). With the server off the app keeps working on localStorage and merges
-on the next sync. Open the web app once after starting `npm run ai` so your tasks upload.
+เลือก AI ได้ 3 แบบ ใส่ค่าใน `server/.env` ระบบเลือกให้เองตามค่าที่มี (บังคับได้ด้วย `ASSISTANT_BACKEND=api|openai|cli`):
 
-1. https://discord.com/developers/applications → New Application → **Bot** → Reset Token, copy it.
-   No privileged intents are needed (DMs and @mentions carry their text).
-2. **OAuth2 → URL Generator**: scope `bot`, permission *Send Messages* → open the URL and add the bot
-   to a server of yours (needed once so you can DM it).
-3. `cp server/.env.example server/.env` and fill in `DISCORD_TOKEN` and `DISCORD_OWNER_ID`
-   (Discord → Settings → Advanced → Developer Mode, then right-click your name → Copy User ID).
-4. Run, alongside `npm run ai`:
+| แบบ | ตั้งค่า | หมายเหตุ |
+|---|---|---|
+| **Gemini (ฟรี)** | `GEMINI_API_KEY` จาก [aistudio.google.com](https://aistudio.google.com) | โมเดลเริ่มต้น `gemini-3.5-flash-lite` ใช้เจ้าอื่นแบบ OpenAI-compatible ได้ด้วย `OPENAI_API_KEY` + `OPENAI_BASE_URL` |
+| **Claude API** | `ANTHROPIC_API_KEY` จาก [platform.claude.com](https://platform.claude.com) | โมเดลเริ่มต้น `claude-opus-5-5` เสียเงินตามการใช้ |
+| **Claude Pro/Max** | ไม่ต้องใส่ key ล็อกอินครั้งเดียวด้วย `claude` → `/login` | รัน `claude -p` ด้วยบัญชี claude.ai ของคุณ ปิดเครื่องมือทั้งหมดของ Claude Code และรันในโฟลเดอร์ว่าง ตอบประมาณ 5–9 วินาที นับรวมโควตาของแพ็กเกจ |
+
+ลำดับที่ระบบเลือกเมื่อไม่ได้บังคับ: มี Anthropic key → `api`, มี Gemini/OpenAI key → `openai`, ไม่มีเลย → `cli`
+
+> แบบ Claude Pro/Max ใช้ได้**เฉพาะตัวเองบนเครื่องตัวเอง** Anthropic ไม่อนุญาตให้เอาการล็อกอิน claude.ai ไปให้คนอื่นใช้ผ่านแอป ถ้าจะให้คนอื่นใช้ ต้องใช้ API key
+
+ตัวเลือกเพิ่มเติม: `ASSISTANT_MODEL` (เปลี่ยนโมเดล), `ASSISTANT_EFFORT` (Claude API ค่าเริ่มต้น `low`)
+
+### ข้อมูลอยู่ที่ไหน
+
+เมื่อเปิด `npm run ai` เซิร์ฟเวอร์เก็บงานกลางไว้ที่ `server/data/state.json` (ไม่ขึ้น git) หน้าเว็บ บอท Discord และ Google Calendar ใช้ข้อมูลชุดเดียวกัน
+
+หน้าเว็บซิงก์กับเซิร์ฟเวอร์เอง (`src/hooks/useServerSync.ts`): ส่งการแก้ไขภายในประมาณ 0.6 วินาที ดึงข้อมูลทุก 5 วินาทีและตอนกลับมาที่หน้าต่าง ถ้าแก้ทั้งสองฝั่งจะรวมกันตาม id (`src/lib/sync.ts`) ถ้าเซิร์ฟเวอร์ปิดอยู่ แอปใช้ localStorage ต่อและรวมข้อมูลเมื่อซิงก์ครั้งถัดไป
+
+เปิด `npm run ai` ครั้งแรก ให้เปิดหน้าเว็บหนึ่งครั้งเพื่ออัปโหลดงานที่มีอยู่ขึ้นเซิร์ฟเวอร์
+
+---
+
+## ใช้จากมือถือ
+
+ตอนนี้ Muki รันบน Mac แล้วเข้าจากมือถือผ่าน [Tailscale](https://tailscale.com) (เข้าได้เฉพาะเครื่องที่ล็อกอินบัญชี Tailscale เดียวกัน ไม่เปิดสู่อินเทอร์เน็ต)
 
 ```bash
-npm run bot
+npm run online
 ```
 
-DM the bot anything ("ลงการบ้านฟิสิกส์ส่งศุกร์นี้", "พรุ่งนี้มีอะไร"), or `สรุป` for an instant
-summary. In a server channel, @mention it — or set `DISCORD_CHANNEL_ID` (and turn on
-**Message Content Intent** on the portal's Bot page) so it answers every message of yours there. It DMs you a summary at `DISCORD_DAILY_TIME` (07:00)
-and the tasks due tomorrow at `DISCORD_REMIND_TIME` (18:00); leave either empty to turn it off.
-
-## Assistant voice (TTS)
-
-The avatar speaks with **[Wayu-Paxa-TTS-Edge](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge)**,
-run locally by a small Python server in `server/`. If that server isn't running, the app
-falls back to the browser's built-in voice.
+`online` build แอปแล้วเปิด `vite preview` ที่ `127.0.0.1:4173` พร้อม `caffeinate` กันเครื่องหลับ จากนั้นแชร์เข้า tailnet:
 
 ```bash
-brew install uv          # once — Python package/version manager
-npm run tts:setup        # once — Python 3.12 venv + wayu-tts, PyTorch (large download)
-npm run tts              # start the TTS server on http://127.0.0.1:8765 (keep it running)
-npm run dev              # in another terminal; Vite proxies /api → the TTS server
+tailscale serve --bg 4173
 ```
 
-The first `npm run tts` downloads the model weights from Hugging Face. Change the voice with
-`WAYU_VOICE` in `src/hooks/useSpeechSynthesis.ts`. Voices: `f_teen_bright`, `f_young_bright`,
-`f_young_clear`, `f_young_warm` (default, speed 0.8), `f_mid_clear`, `f_mid_warm`, `f_elderly_soft`,
-`f_elderly_low`, `m_teen_bright`, `m_young_clear`, `m_mid_warm`, `m_elderly_deep`.
+เปิดบนมือถือที่ `https://<ชื่อเครื่อง Mac>.<tailnet>.ts.net` อย่าลืมเปิด `npm run ai` ไว้ด้วย
 
-**Voice changer:** after Wayu renders a sentence, the server can shift its pitch (semitones) and
-formants with Praat's "Change gender" via [Parselmouth](https://github.com/YannickJadoul/Parselmouth)
-(`praat-parselmouth`, GPL-3.0). The app sends `pitch`/`formant` with each `/api/tts` request from the
-preset picked in Settings → เสียงของ Muki (ปกติ 0 st, น่ารัก +3 st / 1.1, ลูกแมว +5 st / 1.18).
-Without the TTS server, the browser voice only gets a higher `pitch`. Restart `npm run tts` after updating.
+ถ้าจะย้ายขึ้น VPS (Docker + Tailscale) ดู [deploy/README.md](deploy/README.md)
 
-**RVC voice models:** the server can also convert Wayu's output with an
-[RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) v2 model via
-`infer-rvc-python` (runs on Apple Silicon MPS, no fairseq). Setup:
+---
+
+## บอท Discord
+
+`server/discord_bot.py` ให้คุยกับ Muki ผ่าน Discord บอทตอบ**เฉพาะบัญชีของคุณ** (`DISCORD_OWNER_ID`) เพราะผู้ช่วยอาจรันด้วยบัญชี claude.ai ส่วนตัวซึ่งห้ามแชร์
+
+1. ไปที่ [Discord Developer Portal](https://discord.com/developers/applications) → New Application → **Bot** → Reset Token แล้วคัดลอก token (ไม่ต้องเปิด privileged intents)
+2. **OAuth2 → URL Generator**: เลือก scope `bot` และสิทธิ์ *Send Messages* แล้วเปิดลิงก์เพื่อเพิ่มบอทเข้าเซิร์ฟเวอร์ของคุณ (ทำครั้งเดียว เพื่อให้ DM บอทได้)
+3. ใส่ `DISCORD_TOKEN` และ `DISCORD_OWNER_ID` ใน `server/.env` (หา user ID: Discord → Settings → Advanced → เปิด Developer Mode → คลิกขวาที่ชื่อตัวเอง → Copy User ID)
+4. เปิด `npm run ai` แล้วตามด้วย `npm run bot`
+
+วิธีใช้:
+
+- DM บอทได้เลย เช่น "ลงการบ้านฟิสิกส์ส่งศุกร์นี้", "พรุ่งนี้มีอะไร" หรือพิมพ์ `สรุป` เพื่อดูสรุปทันที
+- ในห้องของเซิร์ฟเวอร์ให้ @mention บอท หรือใส่ `DISCORD_CHANNEL_ID` (คั่นหลายห้องด้วย `,`) เพื่อให้ตอบทุกข้อความของคุณในห้องนั้น ต้องเปิด **Message Content Intent** ในหน้า Bot ของ portal ด้วย
+- บอท DM สรุปงานตอน `DISCORD_DAILY_TIME` (07:00) และงานที่ต้องส่งพรุ่งนี้ตอน `DISCORD_REMIND_TIME` (18:00) เว้นว่างเพื่อปิด เขตเวลาตั้งที่ `DISCORD_TZ`
+
+---
+
+## เสียงของ Muki (TTS)
+
+Muki พูดด้วย [Wayu-Paxa-TTS-Edge](https://huggingface.co/wayu-ai/wayu-paxa-tts-edge) ที่รันในเครื่องด้วย `npm run tts` ครั้งแรกจะโหลดโมเดลจาก Hugging Face ถ้าเซิร์ฟเวอร์ไม่ได้เปิด แอปใช้เสียงของเบราว์เซอร์แทน
+
+**เปลี่ยนเสียง:** แก้ `WAYU_VOICE` ใน `src/hooks/useSpeechSynthesis.ts` เสียงที่มี: `f_teen_bright`, `f_young_bright`, `f_young_clear`, `f_young_warm` (ค่าเริ่มต้น ความเร็ว 0.8), `f_mid_clear`, `f_mid_warm`, `f_elderly_soft`, `f_elderly_low`, `m_teen_bright`, `m_young_clear`, `m_mid_warm`, `m_elderly_deep`
+
+**ปรับเสียง:** หลัง Wayu สร้างเสียง เซิร์ฟเวอร์ปรับ pitch และ formant ได้ด้วย "Change gender" ของ Praat ผ่าน [Parselmouth](https://github.com/YannickJadoul/Parselmouth) (GPL-3.0) เลือกได้ที่ ตั้งค่า → เสียงของ Muki: ปกติ (0 st), น่ารัก (+3 st / 1.1), ลูกแมว (+5 st / 1.18) ถ้าใช้เสียงเบราว์เซอร์จะปรับได้แค่ pitch
+
+**โมเดล RVC:** แปลงเสียงต่อด้วยโมเดล [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI) v2 ผ่าน `infer-rvc-python` (รันบน Apple Silicon MPS ได้)
 
 ```bash
 mkdir -p server/models server/voices/<name>
-curl -L -o server/models/rmvpe.pt https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt
-# put <name>.pth (and its .index) in server/voices/<name>/, then restart npm run tts
 ```
 
-RVC runs in its own worker process (`server/rvc_worker.py`): faiss and torch each ship an OpenMP
-runtime, and loading both into the server process made it segfault or deadlock on macOS. The server
-starts the worker and preloads HuBERT (fetched from Hugging Face once) and RMVPE at launch; the first
-RVC sentence takes ~10 s, later ones ~2–4 s. A hung worker is killed and restarted on the next request. The option "โมเดล RVC" appears in Settings once a model is found. `server/models/`
-and `server/voices/` are git-ignored: only use voice models you have the rights to, and don't
-publish them. For a test server alongside the main one: `TTS_PORT=8775 npx vite --port 5198`.
+```bash
+curl -L -o server/models/rmvpe.pt https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt
+```
 
-> **License:** the model weights are **CC BY-NC 4.0 — non-commercial use only**, attribution
-> required (shown in the app footer). For a commercial product, use a commercially licensed TTS.
+วาง `<name>.pth` (และไฟล์ `.index` ถ้ามี) ใน `server/voices/<name>/` แล้วรีสตาร์ต `npm run tts` ตัวเลือก "โมเดล RVC" จะขึ้นในหน้าตั้งค่า
 
-## Structure
+- RVC รันในโปรเซสแยก (`server/rvc_worker.py`) เพราะ faiss กับ torch มี OpenMP คนละชุด โหลดรวมกันแล้วเซิร์ฟเวอร์ค้างหรือล่มบน macOS ถ้า worker ค้าง จะถูกปิดและเปิดใหม่ในคำขอถัดไป
+- ประโยคแรกใช้เวลาประมาณ 10 วินาที หลังจากนั้นประมาณ 2–4 วินาที
+- `server/models/` และ `server/voices/` ไม่ขึ้น git ใช้เฉพาะโมเดลเสียงที่คุณมีสิทธิ์ใช้ และอย่าเผยแพร่
+- ทดสอบเซิร์ฟเวอร์ตัวที่สองโดยไม่ปิดตัวหลัก: `TTS_PORT=8775 npx vite --port 5198`
+
+> **License:** โมเดล Wayu เป็น **CC BY-NC 4.0 ใช้ได้เฉพาะงานที่ไม่ใช่เชิงพาณิชย์** และต้องให้เครดิต (แสดงไว้ที่ท้ายหน้าแอปแล้ว) ถ้าจะทำเป็นสินค้า ต้องใช้ TTS ที่มี license เชิงพาณิชย์
+
+---
+
+## โครงสร้างโปรเจกต์
 
 ```
 src/
-  main.tsx                      entry point
-  App.tsx                       state: tasks, chat, undo; sends messages to Claude or the parser
-  styles.css                    all styles (poster theme from the character's black and magenta, light/dark variables, z-index layers, motion)
+  App.tsx                 state หลัก: งาน แชต undo ส่งข้อความไป AI หรือตัวแยกคำสั่ง
+  styles.css              สไตล์ทั้งหมด (ธีมโปสเตอร์ดำ-ชมพู โหมดสว่าง/มืด ชั้น z-index การเคลื่อนไหว)
   components/
-    WelcomeScreen.tsx           opening screen, shown on every load (Enter = dashboard, Esc = skip)
-    TopNav.tsx                  navigation + AI status
-    Poster.tsx                  backdrop, character layer, poster date
-    DashboardView.tsx           collage home page
-    DashboardCards.tsx          today, alerts, progress, projects, competitions
-    PageWipe.tsx                page transition overlay (Muki silhouette, see --cat-mask in styles.css)
-    CatDecor.tsx                decorative cats: CardCat (on the progress-ring card) and WalkingCat
-                                (walks along the bottom edge every 2–3 min); click either cat to make it meow
-                                (meow in lib/sounds.ts); off via Settings → ของตกแต่งเคลื่อนไหว
-    PointerEffects.tsx          cat-paw mouse trail, click effect (paw stamp or anime sparkle) and click sound
-    SettingsView.tsx            settings page: choose the click effect
-    SheetSync.tsx               link a Google Sheet to a subject and pull its problems as tasks
-    FlipClock.tsx               24-hour flip clock
-    Card.tsx                    card shell with loading / error states and error boundary
-    CalendarView.tsx            month / week grid + agenda for the selected day
-    TaskListView.tsx            all tasks: overdue, upcoming by day, done
-    ProjectsView.tsx            subjects and projects: progress, due dates, their tasks
-    TaskRow.tsx                 one task (checkbox, time, title, delete)
-    AssistantPanel.tsx          chat with the assistant: mic, messages, composer
-    Highlight.tsx               command text with highlighted command/date/time parts
-    Avatar.tsx                  Muki's picture, with mood and speaking animation
-  hooks/
-    useSpeechRecognition.ts     Web Speech API wrapper
-    useSpeechSynthesis.ts       assistant voice (Wayu TTS or browser)
-    usePageTransition.ts        page transition timing, interrupts, reduced motion
+    WelcomeScreen.tsx     หน้าเปิด (Enter = เข้าแดชบอร์ด, Esc = ข้าม)
+    TopNav.tsx            เมนูนำทาง + สถานะ AI
+    Poster.tsx            ฉากหลัง ตัวละคร วันที่ วงเวทย์ (MagicRing)
+    DashboardView.tsx     หน้าแรกแบบคอลลาจ
+    DashboardCards.tsx    การ์ดวันนี้ แจ้งเตือน ความคืบหน้า โปรเจกต์ การแข่งขัน
+    CalendarView.tsx      ปฏิทินเดือน/สัปดาห์ + รายการของวันที่เลือก
+    TaskListView.tsx      งานทั้งหมด: เลยกำหนด กำลังจะถึง เสร็จแล้ว
+    ProjectsView.tsx      วิชาและโปรเจกต์
+    TaskRow.tsx           งานหนึ่งแถว
+    QuickAdd.tsx          ฟอร์มเพิ่ม/แก้ไขงาน
+    SheetSync.tsx         ดึงงานจาก Google Sheet
+    GoogleSync.tsx        สถานะการซิงก์ Google Calendar
+    AssistantPanel.tsx    แชตกับ Muki: ไมค์ ข้อความ ช่องพิมพ์
+    Avatar.tsx            รูป Muki พร้อมอารมณ์และท่าพูด
+    Highlight.tsx         ไฮไลต์คำสั่ง/วันที่/เวลาในข้อความ
+    SettingsView.tsx      หน้าตั้งค่า
+    PageWipe.tsx          ทรานซิชันเปลี่ยนหน้า (เงา Muki + โลโก้)
+    CatDecor.tsx          แมวตกแต่ง (บนการ์ดและเดินผ่านขอบล่าง คลิกแล้วร้องเหมียว)
+    PointerEffects.tsx    รอยเท้าแมวตามเมาส์ เอฟเฟกต์และเสียงตอนคลิก
+    FlipClock.tsx         นาฬิกาพลิก 24 ชม.
+    Card.tsx              กรอบการ์ด + สถานะโหลด/ผิดพลาด
+  hooks/                  เสียงพูด/ฟัง ซิงก์เซิร์ฟเวอร์ ทรานซิชัน ตัวเลขนับขึ้น
   lib/
-    assistant.ts                client for the Claude assistant server
-    parser.ts                   Thai sentence → command (add/move/done/delete)
-    parser.test.ts              parser tests
-    tasks.ts                    Task type, localStorage, fuzzy task lookup
-    projects.ts                 Project type (subject / project), colours, progress stats
-    dashboard.ts                values derived for the dashboard: today summary, alerts
-    preferences.ts              user settings kept in localStorage (click effect, linked sheets)
-    sheetImport.ts              Google Sheet CSV → tasks (date, topic, period, problem name)
-public/
-  images/character.png          main character cut-out, exported from the PSD with the ring layer
-                                (Layer 52) and background hidden; the ring is drawn live by
-                                MagicRing in Poster.tsx (ellipse measured from that layer)
-  images/character-hand.png     the pen-holding arm only (PSD "Folder 3"), same frame as
-                                character.png; layered above the front ring so it passes under the pen
-  images/muki-avatar.png        Muki avatar
-  images/logo-techito.svg       "Techito" handwritten logo (from the user's logo PDF), shown on the
-                                page transition as a CSS mask (.wipe-logo in styles.css)
+    tasks.ts              type ของงาน localStorage การค้นหางาน
+    projects.ts           type ของวิชา/โปรเจกต์ สี สถิติ
+    parser.ts             ประโยคไทย → คำสั่ง (เพิ่ม/ย้าย/เสร็จ/ลบ) ใช้ตอนไม่มี AI
+    assistant.ts          client ของเซิร์ฟเวอร์ AI
+    sync.ts               รวมข้อมูลระหว่างเบราว์เซอร์กับเซิร์ฟเวอร์
+    sheetImport.ts        CSV จาก Google Sheet → งาน
+    dashboard.ts          ค่าที่ใช้ในหน้าแรก
+    preferences.ts        การตั้งค่าที่เก็บใน localStorage
+    *.test.ts             เทสต์ (Vitest)
+public/images/            ตัวละคร (ตัด layer จากไฟล์ PSD) รูป Muki และโลโก้ Techito
 server/
-  server.py                     local TTS server (FastAPI + wayu-tts)
-  assistant.py                  AI assistant server (FastAPI; Anthropic SDK or `claude -p`) + shared task store
-  discord_bot.py                Discord bot (owner-only DMs, daily summary, deadline reminder)
-  gcal.py                       two-way Google Calendar sync (runs inside the AI server; setup in GOOGLE_CALENDAR.md)
-legacy/                         original single-file version (for reference)
+  assistant.py            เซิร์ฟเวอร์ AI (Claude / Gemini / claude -p) + ที่เก็บงานกลาง
+  gcal.py                 ซิงก์ Google Calendar (รันใน assistant.py)
+  discord_bot.py          บอท Discord
+  server.py               เซิร์ฟเวอร์เสียง (Wayu + Parselmouth)
+  rvc_worker.py           โปรเซสแปลงเสียง RVC
+  data/                   state.json และไฟล์ Google (ไม่ขึ้น git)
+deploy/                   Docker Compose + Tailscale สำหรับ VPS
+legacy/                   เวอร์ชันไฟล์เดียวแบบแรก (เก็บไว้ดู)
 ```
