@@ -14,8 +14,10 @@ USER muki
 WORKDIR /app/server
 
 # Claude Code สำหรับโหมด cli (claude -p) ใช้ CLAUDE_CODE_OAUTH_TOKEN จาก `claude setup-token`
-ARG CLAUDE_CODE_VERSION=2.1.333
-RUN curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION}
+# ติดตั้งเฉพาะเมื่อตั้ง INSTALL_CLAUDE_CODE=1 ใน deploy/.env (โหมด Gemini หรือ API key ไม่ต้องใช้)
+ARG INSTALL_CLAUDE_CODE=0
+ARG CLAUDE_CODE_VERSION=latest
+RUN if [ "$INSTALL_CLAUDE_CODE" = "1" ]; then curl -fsSL https://claude.ai/install.sh | bash -s ${CLAUDE_CODE_VERSION}; fi
 
 ENV PATH=/home/muki/.local/bin:$PATH \
     TZ=Asia/Bangkok \

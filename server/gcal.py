@@ -9,6 +9,9 @@
 ไฟล์ใน data/ (ไม่ขึ้น git):
   google-client.json  OAuth client ที่ผู้ใช้ดาวน์โหลดจาก Google Cloud Console
   google-token.json   สิทธิ์เข้าปฏิทินหลังล็อกอิน (สร้างด้วย `npm run gcal-login`)
+  google-service-account.json  (ทางเลือกแทนการล็อกอิน) key ของ Service Account ไม่หมดอายุ
+                      ต้องแชร์ปฏิทินให้อีเมลของ Service Account และตั้ง GCAL_CALENDAR_ID เป็นอีเมลของปฏิทินนั้น
+                      ถ้ามีไฟล์นี้จะใช้แทน google-token.json
   gcal-map.json       คู่ งาน Muki <-> event Google ที่ซิงก์แล้ว
 
 ตัวซิงก์ (SyncEngine) ไม่เรียก Google ตรง ๆ แต่ผ่าน CalendarApi ทดสอบด้วยปฏิทินปลอมได้ (test_gcal.py)
@@ -33,9 +36,12 @@ log = logging.getLogger("gcal")
 DATA = Path(os.environ.get("GCAL_DATA_DIR") or Path(__file__).parent / "data")
 CLIENT_FILE = DATA / "google-client.json"
 TOKEN_FILE = DATA / "google-token.json"
+SA_FILE = DATA / "google-service-account.json"
 MAP_FILE = DATA / "gcal-map.json"
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
-CALENDAR_ID = "primary"
+# แบบล็อกอิน: "primary" คือปฏิทินหลักของบัญชีที่ล็อกอิน
+# แบบ Service Account: "primary" จะเป็นปฏิทินว่างของ Service Account เอง จึงต้องตั้ง GCAL_CALENDAR_ID เป็นอีเมลปฏิทินที่แชร์ให้
+CALENDAR_ID = os.environ.get("GCAL_CALENDAR_ID") or "primary"
 PAST_DAYS = 60
 FUTURE_DAYS = 400
 INTERVAL_S = 60  # ดึงจาก Google ทุกนาที
@@ -253,10 +259,20 @@ class GoogleApi:
                 raise
 
 
+def has_credentials() -> bool:
+    return SA_FILE.is_file() or TOKEN_FILE.is_file()
+
+
 def load_credentials():
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
+    if SA_FILE.is_file():
+        from google.oauth2 import service_account
+
+        if CALENDAR_ID == "primary":
+            raise RuntimeError("ใช้ Service Account ต้องตั้ง GCAL_CALENDAR_ID เป็นอีเมลของปฏิทินที่แชร์ให้ Service Account")
+        return service_account.Credentials.from_service_account_file(str(SA_FILE), scopes=SCOPES)
     creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
     if not creds.valid and creds.expired and creds.refresh_token:
         creds.refresh(Request())
@@ -297,13 +313,14 @@ def remove_pushed(api: CalendarApi, map_file: Path = MAP_FILE) -> int:
 
 def disconnect() -> None:
     """เลิกซิงก์: ลบนัดที่ Muki สร้างบน Google ลบสิทธิ์ที่เก็บไว้ งานใน Muki ไม่ถูกแตะ"""
-    if not TOKEN_FILE.is_file():
+    if not has_credentials():
         sys.exit("ยังไม่ได้เชื่อม Google Calendar")
     answer = input("ลบนัดทั้งหมดที่ Muki สร้างใน Google Calendar แล้วเลิกเชื่อม? (พิมพ์ yes) ")
     if answer.strip().lower() != "yes":
         sys.exit("ยกเลิก")
     n = remove_pushed(GoogleApi())
     TOKEN_FILE.unlink(missing_ok=True)
+    SA_FILE.unlink(missing_ok=True)
     print(f"ลบนัดที่ Muki สร้าง {n} รายการ (อยู่ในถังขยะของ Google Calendar 30 วัน) และเลิกเชื่อมแล้ว")
 
 
@@ -448,7 +465,7 @@ _wake = threading.Event()
 
 def status() -> dict[str, Any]:
     with _status_lock:
-        return {**_status, "hasClient": CLIENT_FILE.is_file(), "connected": TOKEN_FILE.is_file()}
+        return {**_status, "hasClient": CLIENT_FILE.is_file(), "connected": has_credentials()}
 
 
 def request_sync() -> None:
@@ -475,7 +492,7 @@ def start_background(read_state: Callable[[], dict[str, Any]], mutate_state: Sta
         while True:
             woke = _wake.wait(5)
             _wake.clear()
-            if not TOKEN_FILE.is_file():
+            if not has_credentials():
                 engine = None
                 continue
             version = read_state().get("version")
