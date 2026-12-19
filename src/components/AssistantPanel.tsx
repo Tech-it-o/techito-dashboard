@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Command } from '../lib/parser';
-import type { AiStatus } from '../lib/assistant';
+import { assistantModel, modelLabel, type AiStatus } from '../lib/assistant';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { playSfx } from '../lib/sounds';
 import { Avatar, type Mood } from './Avatar';
@@ -104,7 +104,7 @@ export function AssistantPanel({ messages, aiStatus, busy, undoId, voice, onSend
     ? 'เบราว์เซอร์นี้รับเสียงไม่ได้ พิมพ์แทนได้'
     : listening ? 'กำลังฟัง… หยุดพูดแล้วจะส่งให้อัตโนมัติ'
       : busy ? 'กำลังคิด…'
-        : ai ? 'Claude · ถามหรือสั่งงานได้ทุกเรื่องในตาราง' : 'โหมดคำสั่งพื้นฐาน';
+        : ai ? `${modelLabel(assistantModel()) || 'AI'} · ถามหรือสั่งงานได้ทุกเรื่องในตาราง` : 'โหมดคำสั่งพื้นฐาน';
 
   return (
     <aside className="assistant" aria-label="ผู้ช่วย">
