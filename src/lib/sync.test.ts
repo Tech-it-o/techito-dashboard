@@ -25,6 +25,26 @@ describe('mergeById', () => {
     expect(mergeById(server, local, base)).toEqual([t('a', 'A'), t('c', 'C'), t('b', 'B edited')]);
   });
 
+  it('keeps both sides when they edited different fields of the same item', () => {
+    const b = [{ id: 'a', title: 'A', done: false }];
+    const server = [{ id: 'a', title: 'A', done: true }]; // bot marked it done
+    const local = [{ id: 'a', title: 'A renamed', done: false }]; // app renamed it
+    expect(mergeById(server, local, b)).toEqual([{ id: 'a', title: 'A renamed', done: true }]);
+  });
+
+  it('removes a field the app cleared', () => {
+    const b: { id: string; title: string; due?: string }[] = [{ id: 'a', title: 'A', due: '2026-12-20' }];
+    const server = [{ id: 'a', title: 'A from bot', due: '2026-12-20' }];
+    expect(mergeById(server, [{ id: 'a', title: 'A' }], b)).toEqual([{ id: 'a', title: 'A from bot' }]);
+  });
+
+  it('reverts a change without touching edits made after it (undo)', () => {
+    const before = [t('a', 'A'), t('b', 'B')];
+    const after = [t('a', 'A by AI'), t('c', 'C by AI')]; // AI edited a, deleted b, added c
+    const current = [t('a', 'A by AI'), t('c', 'C by AI'), t('d', 'D typed meanwhile')];
+    expect(mergeById(current, before, after)).toEqual([t('a', 'A'), t('d', 'D typed meanwhile'), t('b', 'B')]);
+  });
+
   it('with no previous base, adds everything local on top of the server', () => {
     expect(mergeById([t('a', 'A')], [t('a', 'A local'), t('z', 'Z')], [])).toEqual([t('a', 'A local'), t('z', 'Z')]);
   });

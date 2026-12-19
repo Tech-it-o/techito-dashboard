@@ -22,6 +22,7 @@ import { AssistantPanel, type ChatMsg } from './components/AssistantPanel';
 import { meowify } from './lib/meow';
 import { useServerSync } from './hooks/useServerSync';
 import { ProjectsContext } from './lib/projectsContext';
+import { mergeById } from './lib/sync';
 import type { NewTask } from './components/QuickAdd';
 
 const MODE_KEY = 'voice-planner.calmode';
@@ -82,7 +83,9 @@ export default function App() {
   }, []);
   const [calMode, setCalMode] = useState<CalMode>(() => (localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'));
   const [projects, setProjects] = useState<Project[]>(loadProjects);
-  const [undoStack, setUndo] = useState<{ tasks: Task[]; projects: Project[]; msgId: string | null } | null>(null);
+  /** การเปลี่ยนแปลงล่าสุดที่ย้อนกลับได้: เก็บทั้งก่อนและหลัง ตอนย้อนกลับจะถอยเฉพาะสิ่งที่การเปลี่ยนแปลงนี้แก้
+   *  การแก้ที่เกิดทีหลัง (ซิงก์จากบอท Discord, Google Calendar) จึงไม่หายไปด้วย */
+  const [undoStack, setUndo] = useState<Snapshot & { after: Snapshot; msgId: string | null } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [busy, setBusy] = useState(false);
@@ -98,7 +101,7 @@ export default function App() {
   useEffect(() => { saveTasks(tasks); tasksRef.current = tasks; }, [tasks]);
   useEffect(() => { saveProjects(projects); projectsRef.current = projects; }, [projects]);
   // ซิงก์กับไฟล์กลางบนเซิร์ฟเวอร์ผู้ช่วย ให้บอท Discord เห็นและแก้งานชุดเดียวกัน
-  useServerSync(tasks, projects, setTasks, setProjects);
+  const { online: synced } = useServerSync(tasks, projects, setTasks, setProjects);
   useEffect(() => { checkAssistant().then(setAiStatus); }, []);
 
   const say = useCallback((text: string, tone: ChatMsg['tone']) => {
@@ -117,7 +120,8 @@ export default function App() {
 
   const apply = useCallback((next: Task[], before: Task[], msgId: string, focus: { task?: Task; date?: string }) => {
     setTasks(next);
-    setUndo({ tasks: before, projects: projectsRef.current, msgId });
+    const projects = projectsRef.current;
+    setUndo({ tasks: before, projects, after: { tasks: next, projects }, msgId });
     if (focus.task) setSelected(focus.task.date);
     else if (focus.date) setSelected(focus.date);
     setFlashId(focus.task?.id ?? null);
@@ -143,18 +147,22 @@ export default function App() {
 
     setBusy(true);
     const before = tasksRef.current;
+    const projectsBefore = projectsRef.current;
     try {
-      const res = await askAssistant(clean, history, before, projectsRef.current);
+      const res = await askAssistant(clean, history, before, projectsBefore);
       const changed = res.changes.length > 0;
       const id = reply({ text: res.reply, tone: changed ? 'ok' : '' }, toSpoken(res.reply));
       if (changed) {
-        const projectsBefore = projectsRef.current;
+        // AI ตอบช้าได้หลายวินาที ระหว่างนั้นผู้ใช้หรือการซิงก์อาจแก้งานไปแล้ว
+        // จึงใส่เฉพาะสิ่งที่ AI เปลี่ยน (เทียบกับตอนส่ง) ลงบนข้อมูลปัจจุบัน แทนการเอาผลของ AI มาทับทั้งชุด
+        const nextTasks = mergeById(tasksRef.current, res.tasks, before);
+        const nextProjects = mergeById(projectsRef.current, res.projects, projectsBefore);
         const lastKept = [...res.changes].reverse().find((c) => c.kind === 'add' || c.kind === 'update');
-        const task = lastKept && res.tasks.find((t) => t.id === lastKept.id);
-        apply(res.tasks, before, id, { task });
-        setProjects(res.projects);
+        const task = lastKept && nextTasks.find((t) => t.id === lastKept.id);
+        apply(nextTasks, tasksRef.current, id, { task });
+        setProjects(nextProjects);
         if (res.changes.some((c) => c.kind === 'add_project')) setView('projects');
-        setUndo({ tasks: before, projects: projectsBefore, msgId: id });
+        setUndo({ tasks: tasksRef.current, projects: projectsRef.current, after: { tasks: nextTasks, projects: nextProjects }, msgId: id });
       }
     } catch (e) {
       const err = e instanceof AssistantError ? e : new AssistantError('ผู้ช่วยตอบกลับผิดพลาด', 0);
@@ -171,8 +179,9 @@ export default function App() {
 
   const undo = () => {
     if (!undoStack) return;
-    setTasks(undoStack.tasks);
-    setProjects(undoStack.projects);
+    // ถอยเฉพาะสิ่งที่การเปลี่ยนแปลงนั้นแก้ (after → before) บนข้อมูลปัจจุบัน
+    setTasks(mergeById(tasksRef.current, undoStack.tasks, undoStack.after.tasks));
+    setProjects(mergeById(projectsRef.current, undoStack.projects, undoStack.after.projects));
     setUndo(null);
     setFlashId(null);
     reply({ text: 'ย้อนกลับให้แล้วเมี้ยว', tone: '' });
@@ -205,7 +214,7 @@ export default function App() {
   const selectDay = (date: string) => { setSelected(date); setFlashId(null); };
   /** แก้ไขด้วยมือ: เก็บสถานะเดิมไว้ให้กด "ย้อนกลับ" ได้ */
   const edit = (nextTasks: Task[], nextProjects: Project[] = projects) => {
-    setUndo({ tasks, projects, msgId: null });
+    setUndo({ tasks, projects, after: { tasks: nextTasks, projects: nextProjects }, msgId: null });
     setTasks(nextTasks);
     setProjects(nextProjects);
   };
@@ -348,7 +357,10 @@ export default function App() {
             </div>
           )}
           <p className="foot">
-            ข้อมูลเก็บไว้ในเบราว์เซอร์เครื่องนี้ การรับเสียงใช้ระบบของเบราว์เซอร์ (แนะนำ Chrome หรือ Edge) ·{' '}
+            {synced === false
+              ? 'เชื่อมเซิร์ฟเวอร์ Muki ไม่ได้ ข้อมูลเก็บในเบราว์เซอร์นี้ไปก่อน แล้วจะซิงก์ให้เองเมื่อเชื่อมได้'
+              : synced ? 'ข้อมูลซิงก์กับเซิร์ฟเวอร์ Muki (ใช้ร่วมกับ Discord และ Google Calendar)' : 'กำลังเชื่อมเซิร์ฟเวอร์ Muki…'}
+            {' '}· การรับเสียงใช้ระบบของเบราว์เซอร์ (แนะนำ Chrome หรือ Edge) ·{' '}
             {tts.engine === 'wayu' ? (
               <>เสียงพูด: <a href="https://huggingface.co/wayu-ai/wayu-paxa-tts-edge" target="_blank" rel="noreferrer">Wayu-Paxa-TTS-Edge</a> โดย Wayu Research (CC BY-NC 4.0)</>
             ) : (
@@ -384,6 +396,8 @@ export default function App() {
     </ProjectsContext.Provider>
   );
 }
+
+interface Snapshot { tasks: Task[]; projects: Project[] }
 
 /** ตัดช่องเสริมที่ว่าง (ไม่ผูกวิชา ไม่มีเดดไลน์ ฯลฯ) ออก ให้ข้อมูลที่เก็บสะอาดเหมือนเดิม */
 function withoutEmpty(t: Task): Task {
