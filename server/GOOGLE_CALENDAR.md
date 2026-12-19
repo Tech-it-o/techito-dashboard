@@ -75,3 +75,21 @@ npm run gcal-disconnect
 - **สี:** สีที่ตั้งให้งานหรือสีของวิชาจะกลายเป็นสีของนัดบน Google และเปลี่ยนสีนัดใน Google ก็มีผลกลับมาที่ Muki ด้วย
 
 ทดสอบตัวซิงก์กับปฏิทินปลอม ไม่แตะ Google จริง: `cd server && uv run --python 3.12 python test_gcal.py`
+
+## ทางเลือก: Service Account (ไม่ต้องล็อกอิน ไม่หมดอายุ)
+
+ใช้แทนข้อ 2–4 เมื่อกด Publish app ไม่ได้ หรือไม่อยากล็อกอินใหม่ทุก 7 วัน เหมาะกับเซิร์ฟเวอร์ (ดู `deploy/README.md`)
+
+1. Google Cloud Console (โปรเจกต์เดิมที่เปิด Calendar API แล้ว) → **IAM & Admin → Service Accounts** → **Create service account** → ตั้งชื่อ เช่น `muki-calendar` → ข้ามขั้น Permissions → **Done**
+2. กดเข้าไปที่ Service Account → แท็บ **Keys** → **Add key → Create new key → JSON** ไฟล์จะดาวน์โหลดมา
+3. ย้ายไฟล์ไปไว้ที่ `server/data/google-service-account.json` (บนเซิร์ฟเวอร์: `deploy/data/google-service-account.json`) ไฟล์นี้เป็นความลับ ใครได้ไปแก้ปฏิทินคุณได้
+4. Google Calendar → ⚙️ Settings → เลือกปฏิทินหลัก → **Share with specific people or groups** → ใส่อีเมลของ Service Account (ลงท้าย `.iam.gserviceaccount.com`) สิทธิ์ **Make changes to events**
+5. ในหน้าเดียวกัน ส่วน **Integrate calendar** คัดลอก **Calendar ID** (ปกติคืออีเมล Gmail) ไปใส่ใน `.env`:
+
+   ```
+   GCAL_CALENDAR_ID=<Calendar ID>
+   ```
+
+6. รีสตาร์ตเซิร์ฟเวอร์ ถ้ามีไฟล์ Service Account ระบบใช้ไฟล์นี้แทน `google-token.json`
+
+นัดที่ Muki สร้างจะแสดงผู้สร้างเป็น Service Account แต่ยังอยู่ในปฏิทินของคุณ

@@ -16,3 +16,6 @@ deploy/.env
 deploy/data/
 deploy/ts-state/
 graphify-out/
+
+# สำรองข้อมูลจากเซิร์ฟเวอร์ (มี key และ token)
+deploy/backup-*/

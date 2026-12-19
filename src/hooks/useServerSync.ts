@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Task } from '../lib/tasks';
 import type { Project } from '../lib/projects';
 import { hasLocalChanges, loadSyncBase, localTasksToMerge, mergeById, saveSyncBase, type ServerState, type SyncBase } from '../lib/sync';
@@ -44,6 +44,8 @@ export function useServerSync(
   const latest = useRef({ tasks, projects });
   const running = useRef(false);
   const again = useRef(false);
+  /** null = ยังไม่รู้, true = ซิงก์กับเซิร์ฟเวอร์ได้, false = เซิร์ฟเวอร์ปิด (ใช้ข้อมูลในเบราว์เซอร์ไปก่อน) */
+  const [online, setOnline] = useState<boolean | null>(null);
 
   useEffect(() => { latest.current = { tasks, projects }; }, [tasks, projects]);
 
@@ -52,19 +54,30 @@ export function useServerSync(
   const sync = useCallback(async () => {
     if (running.current) { again.current = true; return; }
     running.current = true;
+    // ข้อมูลฝั่งแอป ณ ตอนเริ่มซิงก์ ระหว่างรอเซิร์ฟเวอร์ผู้ใช้อาจแก้ต่อ ต้องไม่ทับสิ่งที่แก้ระหว่างนั้น
+    const snap = latest.current;
+    /** ตั้งข้อมูลจากการซิงก์ พร้อมใส่สิ่งที่ผู้ใช้แก้ระหว่างรอ (snap → ปัจจุบัน) กลับลงไป ถ้ามี */
+    const adopt = (tasks: Task[], projects: Project[]) => {
+      const now = latest.current;
+      const t = now === snap ? tasks : mergeById(tasks, now.tasks, snap.tasks);
+      const p = now === snap ? projects : mergeById(projects, now.projects, snap.projects);
+      if (t !== now.tasks) setTasks(t);
+      if (p !== now.projects) setProjects(p);
+      latest.current = { tasks: t, projects: p };
+    };
     try {
       const server = await fetchState();
+      setOnline(server !== null);
       if (!server) return;
       const b = base.current;
-      const localProjects = latest.current.projects;
-      const localTasks = localTasksToMerge(b, server.version, latest.current.tasks);
+      const localProjects = snap.projects;
+      const localTasks = localTasksToMerge(b, server.version, snap.tasks);
 
       if (!hasLocalChanges(b, localTasks, localProjects)) {
         // ฝั่งแอปไม่ได้แก้อะไร: รับของเซิร์ฟเวอร์ถ้ามีเวอร์ชันใหม่
         if (b && b.version !== server.version) {
           setBase(server);
-          setTasks(server.tasks);
-          setProjects(server.projects);
+          adopt(server.tasks, server.projects);
         }
         return;
       }
@@ -76,8 +89,7 @@ export function useServerSync(
       const put = await putState(nextTasks, nextProjects, server.version);
       if (!put.ok) { again.current = true; return; } // เพิ่งมีอีกฝั่งแก้ (409) หรือส่งไม่สำเร็จ: ลองใหม่รอบหน้า
       setBase({ version: put.version, tasks: nextTasks, projects: nextProjects });
-      if (nextTasks !== localTasks) setTasks(nextTasks);
-      if (nextProjects !== localProjects) setProjects(nextProjects);
+      if (nextTasks !== snap.tasks || nextProjects !== snap.projects || latest.current !== snap) adopt(nextTasks, nextProjects);
     } finally {
       running.current = false;
       if (again.current) {
@@ -100,4 +112,6 @@ export function useServerSync(
     window.addEventListener('focus', onFocus);
     return () => { window.clearInterval(id); window.removeEventListener('focus', onFocus); };
   }, [sync]);
+
+  return { online };
 }

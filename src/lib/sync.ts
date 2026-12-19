@@ -23,9 +23,27 @@ export function saveSyncBase(base: SyncBase) {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** รวมระดับช่อง: เอาเฉพาะช่องที่ฝั่ง local แก้ (เทียบกับ base) ไปทับของ server
+ *  ช่องที่ local ไม่ได้แตะใช้ค่าของ server จึงไม่ทับสิ่งที่อีกฝั่งเพิ่งแก้ (เช่น บอทปิดงาน แอปแก้ชื่อ ได้ทั้งคู่)
+ *  ช่องที่ local ลบออก (เช่น ล้างเดดไลน์) ก็ลบออกจากผลด้วย */
+function mergeFields<T extends { id: string }>(server: T, local: T, base: T): T {
+  const s = server as Record<string, unknown>;
+  const l = local as Record<string, unknown>;
+  const b = base as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...s };
+  for (const k of new Set([...Object.keys(l), ...Object.keys(b)])) {
+    if (same(l[k], b[k])) continue; // ฝั่ง local ไม่ได้แก้ช่องนี้
+    if (l[k] === undefined) delete out[k];
+    else out[k] = l[k];
+  }
+  return out as T;
+}
+
 /** รวมการแก้ฝั่งแอป (local เทียบกับ base) ลงบนข้อมูลล่าสุดของเซิร์ฟเวอร์ ตาม id:
- *  - ฝั่งแอปเพิ่ม: ใส่เพิ่ม  - ฝั่งแอปแก้: ใช้ของฝั่งแอป  - ฝั่งแอปลบ: ลบออก
- *  - ที่ฝั่งแอปไม่ได้แตะ: ใช้ของเซิร์ฟเวอร์ (รวมสิ่งที่บอท Discord เพิ่งเพิ่ม/แก้/ลบ) */
+ *  - ฝั่งแอปเพิ่ม: ใส่เพิ่ม  - ฝั่งแอปแก้: ใช้เฉพาะช่องที่แอปแก้  - ฝั่งแอปลบ: ลบออก
+ *  - ที่ฝั่งแอปไม่ได้แตะ: ใช้ของเซิร์ฟเวอร์ (รวมสิ่งที่บอท Discord เพิ่งเพิ่ม/แก้/ลบ)
+ *  - อีกฝั่งลบแต่ฝั่งแอปแก้: เก็บงานไว้ (ไม่ทิ้งสิ่งที่ผู้ใช้เพิ่งแก้)
+ *  ใช้ได้ทั่วไปกับ "ข้อมูลล่าสุด + (การแก้ base→local)" เช่น ใส่ผลของ AI หรือย้อนกลับทับข้อมูลปัจจุบัน */
 export function mergeById<T extends { id: string }>(server: T[], local: T[], base: T[]): T[] {
   const baseMap = new Map(base.map((x) => [x.id, x]));
   const localMap = new Map(local.map((x) => [x.id, x]));
@@ -39,7 +57,7 @@ export function mergeById<T extends { id: string }>(server: T[], local: T[], bas
       index.set(item.id, out.length);
       out.push(item);
     } else {
-      out[at] = item;
+      out[at] = before ? mergeFields(out[at], item, before) : item;
     }
   }
   return out;

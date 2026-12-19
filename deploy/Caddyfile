@@ -16,6 +16,10 @@
 		respond 404
 	}
 
+	# ไฟล์ใน /assets มีรหัสในชื่อ เปลี่ยนเมื่อไหร่ชื่อก็เปลี่ยน จึง cache ได้ถาวร รูปใน /images cache 1 สัปดาห์
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+	header /images/* Cache-Control "public, max-age=604800"
+
 	handle {
 		root * /srv
 		try_files {path} /index.html

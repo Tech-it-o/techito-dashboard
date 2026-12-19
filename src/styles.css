@@ -259,24 +259,32 @@ svg { stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; 
    ครึ่งหลังอยู่ใต้รูป ครึ่งหน้าอยู่บนรูป เส้นหลักเรืองแสงเป็นจังหวะ และมีแสงสองดวงวิ่งรอบวง */
 .character-float img { position: relative; z-index: 1; }
 .char-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* แยกรูปกับวงแหวนเป็นเลเยอร์ของ GPU คนละชั้น: แสงวิ่งในวงแหวนวาดใหม่ทุกเฟรม
+   ถ้าอยู่ชั้นเดียวกับรูป เบราว์เซอร์ต้องวาดรูปใหญ่พร้อมเงา drop-shadow ใหม่ทุกเฟรมด้วย */
+.character-float > img, .char-ring { will-change: transform; }
 .char-ring.front { z-index: 2; }
 /* ภาพมือถือปากกาซ้อนตรงตำแหน่งเดิมบนรูปหลัก ไม่ต้องมีเงา (เงาของมืออยู่ในรูปหลักแล้ว) */
 .character .char-hand { position: absolute; inset: 0; z-index: 3; width: 100%; height: auto; filter: none; }
 .char-ring ellipse { fill: none; stroke-linecap: round; }
-.ring-glow { stroke: #ff5ef0; stroke-width: 16; opacity: .22; animation: ring-pulse 3.2s ease-in-out infinite; }
-.ring-line { stroke: #f24ee6; stroke-width: 5; opacity: .9; }
+.ring-glow { stroke: #ff5ef0; stroke-width: 16; opacity: .26; }
+.ring-line { stroke: #f24ee6; stroke-width: 5; opacity: .9; animation: ring-pulse 3.2s ease-in-out infinite; }
 .ring-spark { stroke: #fff4fe; stroke-width: 7; stroke-dasharray: 70 930; animation: ring-run 5.5s linear infinite; }
 .ring-spark.late { stroke-width: 5; stroke-dasharray: 30 970; animation-duration: 5.5s; animation-delay: -2.75s; opacity: .8; }
+.ring-spark.halo { stroke: #ff9cf6; stroke-width: 18; opacity: .3; }
+.ring-spark.late.halo { stroke-width: 14; opacity: .24; }
 @keyframes ring-run { from { stroke-dashoffset: 1000; } to { stroke-dashoffset: 0; } }
-@keyframes ring-pulse { 0%, 100% { opacity: .14; } 50% { opacity: .38; } }
+@keyframes ring-pulse { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
 /* ลดการเคลื่อนไหว: เหลือแค่วงแหวนนิ่ง ไม่มีแสงวิ่งค้างกลางวง */
 [data-motion="reduced"] .ring-spark { display: none; }
-/* มือถือ/แท็บเล็ต: แสงวิ่งกับแสงเต้นมี SVG blur ต้องวาดใหม่ทุกเฟรม ทำให้ Safari บน iPhone กระตุก
-   เหลือวงแหวนเรืองแสงนิ่ง และให้ตัวละครลอยเป็นเลเยอร์ของ GPU (วาดครั้งเดียวแล้วแค่เลื่อน) */
+/* มือถือ/แท็บเล็ต: เหลือวงแหวนนิ่ง ประหยัดแบต และไม่กระตุกบน Safari ของ iPhone
+   เครื่องที่ตั้ง "ลดภาพเคลื่อนไหว" ในระบบ: หยุดทั้งแสงวิ่งและตัวละครลอย */
 @media (pointer: coarse) {
   .ring-spark { display: none; }
-  .ring-glow { animation: none; opacity: .26; }
-  .character-float { will-change: transform; }
+  .ring-line { animation: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-spark { display: none; }
+  .ring-line, .character-float { animation: none; }
 }
 
 /* ---------- Avatar ของ Muki ---------- */
