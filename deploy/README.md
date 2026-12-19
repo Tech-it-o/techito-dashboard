@@ -46,20 +46,26 @@ VM ── tailscale ── web (Caddy: หน้าเว็บ) ── assistan
 
 ### อัปโค้ดหลังแก้บน Mac
 
-1. บน Mac:
+เซิร์ฟเวอร์ดึงโค้ดจาก GitHub (`~/voice-planner` บนเครื่องเป็น git checkout) จึงขึ้นเฉพาะโค้ดที่ commit และ push แล้ว
+
+1. บน Mac: commit แล้ว push (ทำผ่าน PR แล้ว merge เข้า `main` ตามปกติ)
 
    ```bash
-   cd ~/Desktop/project/muki_project/voice-planner && rsync -av --exclude node_modules --exclude server/.venv --exclude server/models --exclude samples --exclude dist --exclude deploy/.env --exclude deploy/data --exclude deploy/ts-state --exclude 'deploy/backup-*' --exclude server/data --exclude server/.env ./ muki:~/voice-planner/
+   git push
    ```
 
-2. บนเครื่อง Azure:
+2. สั่งเซิร์ฟเวอร์ดึงโค้ดแล้ว build ใหม่ (รันบน Mac ได้เลย):
 
    ```bash
-   cd ~/voice-planner/deploy && docker compose up -d --build
+   ssh muki 'cd ~/voice-planner && git pull && cd deploy && docker compose up -d --build'
    ```
+
+- เซิร์ฟเวอร์ใช้โค้ดจาก branch ไหน: `ssh muki 'cd ~/voice-planner && git log --oneline -1 && git branch --show-current'`
+- เปลี่ยน branch (เช่นลองของใน PR ก่อน merge): `ssh muki 'cd ~/voice-planner && git fetch && git switch <branch>'` แล้วตามด้วยคำสั่งข้อ 2
+- ย้อนกลับเวอร์ชันเมื่อพัง: `ssh muki 'cd ~/voice-planner && git checkout <commit> && cd deploy && docker compose up -d --build'` (กลับมาของล่าสุดด้วย `git switch main`)
+- `.env`, `data/`, `ts-state/` ไม่อยู่ใน git การ pull จึงไม่แตะข้อมูลหรือความลับบนเซิร์ฟเวอร์
 
 > **ห้าม** rsync หรือ scp `server/data` จาก Mac ขึ้นไป ข้อมูลจริงอยู่บนเซิร์ฟเวอร์ (`deploy/data`) ส่งขึ้นไปจะทับงานที่เพิ่มจากมือถือหรือ Discord หาย
-> ตัว `--exclude` ในคำสั่งข้างบนกันไว้ให้แล้ว อย่าลบออก
 
 ### สำรองข้อมูลลง Mac
 
@@ -140,9 +146,15 @@ sudo usermod -aG docker $USER && exit
 docker run --rm hello-world
 ```
 
-### 5. ส่งโค้ดและข้อมูล (บน Mac)
+### 5. ดึงโค้ดและส่งข้อมูล
 
-ส่งโค้ดด้วยคำสั่ง rsync ในหัวข้อ "อัปโค้ดหลังแก้บน Mac" แล้วส่งข้อมูล เลือกอย่างใดอย่างหนึ่ง:
+ดึงโค้ดจาก GitHub (บนเครื่อง Azure):
+
+```bash
+git clone https://github.com/Tech-it-o/techito-dashboard.git ~/voice-planner
+```
+
+แล้วส่งข้อมูล (บน Mac) เลือกอย่างใดอย่างหนึ่ง:
 
 - **ย้ายจากเครื่องเก่า (ไฟล์สำรอง .tar.gz):**
 
