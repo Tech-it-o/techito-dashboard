@@ -44,20 +44,20 @@ function MagicRing({ side, variant }: { side: 'back' | 'front'; variant: string 
         <filter id={`${clip}-blur`} x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation="7" />
         </filter>
-        <filter id={`${clip}-shine`} x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="5" result="b" />
-          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-        </filter>
         <clipPath id={clip}>
           {/* ในพิกัดของวงรี: y > 0 คือครึ่งล่าง (ฝั่งที่อยู่ใกล้คนดู) */}
           <rect x={-RING.rx - 40} y={side === 'front' ? 0 : -RING.ry - 40} width={RING.rx * 2 + 80} height={RING.ry + 40} />
         </clipPath>
       </defs>
       <g transform={`translate(${RING.cx} ${RING.cy}) rotate(${RING.tilt})`} clipPath={`url(#${clip})`}>
+        {/* blur มีแค่ชั้น glow ที่นิ่ง จึงวาดครั้งเดียว ส่วนที่ขยับ (เส้นหลักเต้น แสงวิ่ง) ไม่มี filter
+            แสงวิ่งใช้เส้นหนาโปร่งแสงซ้อนใต้เส้นบางแทน blur จึงไม่ต้องคำนวณ blur ใหม่ทุกเฟรม */}
         <ellipse className="ring-glow" {...ring} filter={`url(#${clip}-blur)`} />
         <ellipse className="ring-line" {...ring} />
-        <ellipse className="ring-spark" {...ring} filter={`url(#${clip}-shine)`} />
-        <ellipse className="ring-spark late" {...ring} filter={`url(#${clip}-shine)`} />
+        <ellipse className="ring-spark halo" {...ring} />
+        <ellipse className="ring-spark" {...ring} />
+        <ellipse className="ring-spark late halo" {...ring} />
+        <ellipse className="ring-spark late" {...ring} />
       </g>
     </svg>
   );
@@ -69,10 +69,10 @@ export function CharacterLayer({ variant }: { variant: 'stage' | 'peek' | 'welco
     <div className={`character character-${variant}`} aria-hidden="true">
       <div className="character-float">
         <MagicRing side="back" variant={variant} />
-        <img src="/images/character.png" alt="" width={1047} height={1800} draggable={false} />
+        <img src="/images/character.webp" alt="" width={1047} height={1800} draggable={false} />
         <MagicRing side="front" variant={variant} />
         {/* แขน มือ และปากกา (Folder 3 ใน PSD) วางทับวงแหวนครึ่งหน้า: วงแหวนลอดใต้ปากกา ไม่พาดทับ */}
-        <img className="char-hand" src="/images/character-hand.png" alt="" width={1047} height={1800} draggable={false} />
+        <img className="char-hand" src="/images/character-hand.webp" alt="" width={1047} height={1800} draggable={false} />
       </div>
     </div>
   );
