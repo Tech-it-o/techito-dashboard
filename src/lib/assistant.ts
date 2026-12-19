@@ -26,6 +26,24 @@ let modelName = '';
 /** ชื่อโมเดลที่เซิร์ฟเวอร์ใช้อยู่ (จาก checkAssistant) เช่น "gemini-3.5-flash-lite" ว่างถ้ายังไม่รู้ */
 export const assistantModel = () => modelName;
 
+/** ชื่อโมเดลแบบอ่านง่ายสำหรับแสดงในหน้าเว็บ
+ *  "gemini-3.5-flash-lite" → "Gemini 3.5 Flash Lite", "claude-opus-5-5" → "Claude Opus 5.5",
+ *  "google/gemini-3.5-flash-lite:free" → "Gemini 3.5 Flash Lite", "gpt-5-mini" → "GPT 5 Mini" */
+export function modelLabel(id: string): string {
+  const name = id.trim().split('/').pop()!.replace(/:[\w-]+$/, '');
+  if (!name || name === 'default') return '';
+  if (/\s/.test(name)) return name; // ชื่อที่อ่านง่ายอยู่แล้ว เช่น "Claude Code"
+  const words: string[] = [];
+  for (const part of name.split(/[-_]/)) {
+    if (/^\d{8}$/.test(part)) continue; // วันที่ท้ายชื่อรุ่น เช่น 20250929
+    const prev = words[words.length - 1];
+    if (/^\d+$/.test(part) && prev && /^\d+$/.test(prev)) words[words.length - 1] = `${prev}.${part}`; // 5-5 → 5.5
+    else if (/^(gpt|glm|oss)$/i.test(part)) words.push(part.toUpperCase());
+    else words.push(part.charAt(0).toUpperCase() + part.slice(1));
+  }
+  return words.join(' ');
+}
+
 export async function checkAssistant(): Promise<AiStatus> {
   try {
     const res = await fetch('/api/assistant/health');
